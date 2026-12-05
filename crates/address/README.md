@@ -10,7 +10,7 @@ for byte against the official library by [`conformance/address`](../../conforman
 
 ```toml
 [dependencies]
-radixdlt-address = "0.3"
+radixdlt-address = "0.4"
 ```
 
 ```rust

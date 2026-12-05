@@ -11,7 +11,7 @@ bytes, en bech32m) y comprobado byte a byte contra la librería oficial en
 
 ```toml
 [dependencies]
-radixdlt-address = "0.3"
+radixdlt-address = "0.4"
 ```
 
 ```rust
