@@ -5,10 +5,13 @@
 # Scrypto trees pin `regex` to ranges that do not overlap, so they cannot resolve together.
 # `cargo <anything>` at the root therefore does NOT see them, and a gate that only runs at the
 # root silently exempts three quarters of the crates that ship.
+#
+# `conformance/address` is one too, never published: it holds the official Radix library as the
+# reference `radixdlt-address` is checked against, which must stay out of what ships.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 
-WORKSPACES=(. crates/connect crates/connect-iroh crates/connector-mcp)
+WORKSPACES=(. crates/connect crates/connect-iroh crates/connector-mcp conformance/address)
 
 [ $# -eq 0 ] && { echo "usage: $0 <command> [args...]" >&2; exit 2; }
 

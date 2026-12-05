@@ -63,7 +63,7 @@ lto = true
 strip = true
 
 [dev-dependencies]
-radixdlt-address = { path = "../address", version = "0.3.0" }
+radixdlt-address = { path = "../address", version = "0.4.0" }
 # The end-to-end test over iroh (`src/e2e_iroh.rs`) reuses connect-iroh's simulated wallet and
 # in-process relay (`../connect-iroh/tests/support`), which need these. The protocol library comes
 # from the same published tag as connect-iroh's, so both are one crate.

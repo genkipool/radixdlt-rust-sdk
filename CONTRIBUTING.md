@@ -4,13 +4,16 @@ Thanks for your interest in the RadixDLT Rust SDK!
 
 ## Repository layout
 
-This repo contains **three** Cargo workspaces (separate because their dependency
+This repo contains several Cargo workspaces (separate because their dependency
 trees cannot be resolved together):
 
 - the **main workspace** (`Cargo.toml` at the root): `i18n`, `address`, `rola`,
   `keystore`, `gateway-tx`, `sdk`;
 - `crates/connect` — its own workspace (WebRTC dependency tree);
-- `crates/connect-iroh` — its own workspace (QUIC/iroh dependency tree).
+- `crates/connect-iroh` — its own workspace (QUIC/iroh dependency tree);
+- `crates/connector-mcp` — its own workspace (depends on the WebRTC tree);
+- `conformance/address` — its own workspace, never published: checks `radixdlt-address`
+  byte for byte against the official Radix library, which must stay out of what ships.
 
 ## Before you open a pull request
 

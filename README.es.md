@@ -19,7 +19,7 @@ integraciones de wallet en Rust puro.
 | [`radixdlt-sdk`](crates/sdk) | Crate paraguas; reexporta los de abajo tras *flags* de features |
 | [`radixdlt-rola`](crates/rola) | Autenticación off-ledger ROLA (equivalente a `@radixdlt/rola`) |
 | [`radixdlt-gate`](crates/gate) | Credenciales cortas a partir de una firma de la billetera, atadas a una clave de quien las pide (petición, verificación sin red, respuestas cifradas para una clave de un solo uso) |
-| [`radixdlt-address`](crates/address) | Derivación de direcciones de cuenta virtual |
+| [`radixdlt-address`](crates/address) | Direcciones de Radix: deriva la cuenta o identidad de una clave, codifica y lee cualquier dirección |
 | [`radixdlt-keystore`](crates/keystore) | Keystore Ed25519 cifrado (scrypt + AES-256-GCM) |
 | [`radixdlt-gateway-tx`](crates/gateway-tx) | Cliente del Gateway + firma local de transacciones |
 | [`radixdlt-connect-auto`](crates/connect-auto) | Habla con la Radix Wallet por **iroh o WebRTC, el que pueda**: un QR empareja por los dos, cada petición compite por los dos y sale por uno solo, el más rápido |

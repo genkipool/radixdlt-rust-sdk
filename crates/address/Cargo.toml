@@ -1,8 +1,9 @@
 [package]
 name = "radixdlt-address"
-description = "Native Ed25519 virtual-account address derivation for the Radix ledger (no Node/RET-via-JS)."
+description = "Radix addresses in native Rust: derive a key's account or identity, encode and read any address on any network (no Radix engine crates)."
 edition.workspace = true
-version.workspace = true
+# 0.4: reads addresses, own `Network` type, `AddressError` non-exhaustive (breaking in 0.x).
+version = "0.4.0"
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
@@ -13,7 +14,8 @@ readme = "README.md"
 
 [dependencies]
 radixdlt-i18n = { workspace = true }
-radix-common = { workspace = true }
+bech32 = { workspace = true }
+blake2 = { workspace = true }
 hex = { workspace = true }
 
 [lints]

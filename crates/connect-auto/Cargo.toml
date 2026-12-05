@@ -36,7 +36,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tokio = { version = "1", features = ["full"] }
 # The tests over iroh reuse connect-iroh's simulated wallet and in-process relay
 # (`../connect-iroh/tests/support`), which need these.
-radixdlt-address = { path = "../address", version = "0.3.0" }
+radixdlt-address = { path = "../address", version = "0.4.0" }
 radixdlt-rola = { path = "../rola", version = "0.3.0" }
 radix-connect-iroh = { git = "https://github.com/genkipool/radix-connect-iroh", tag = "v0.2.0", version = "0.2.0" }
 iroh-relay = { version = "1.4.1", default-features = false, features = ["server", "tls-ring"] }

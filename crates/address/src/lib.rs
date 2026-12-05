@@ -1,5 +1,11 @@
-//! radixdlt-address — Native derivation of a Radix virtual-account address from an
-//! Ed25519 public key, using `radix-common` (no Node, no RET-via-JS).
+//! radixdlt-address — Radix addresses in native Rust: derive the account or identity a public
+//! key controls, and encode or read any address (accounts, identities, components, resources,
+//! packages…) on any Radix network.
+//!
+//! Written from the public format — an entity type byte and 29 bytes of identifier, as bech32m
+//! (BIP-350) with a human-readable part per entity kind and network — and checked byte for byte
+//! against the official Radix library by a separate conformance crate. It does not depend on
+//! the Radix engine crates.
 
 // In TESTS a panic IS the failure mechanism. Library code keeps the deny: a panic there is
 // taken in the CONSUMER's process, which they neither chose nor can catch.
@@ -13,14 +19,21 @@
     )
 )]
 
-use radix_common::address::AddressBech32Encoder;
-use radix_common::crypto::Ed25519PublicKey;
-use radix_common::network::NetworkDefinition;
-use radix_common::types::ComponentAddress;
+mod address;
+mod entity;
+mod network;
+#[cfg(test)]
+mod tests;
+
+pub use address::{Address, Preallocated, PublicKey, ADDRESS_LENGTH};
+pub use entity::{AddressKind, EntityType};
+pub use network::Network;
+
 use radixdlt_i18n::{tr, Lang};
 
-/// Address-derivation errors. Their `Display` text is localized to the system language.
+/// Address errors. Their `Display` text is localized to the system language.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AddressError {
     /// The public key hex is invalid.
     InvalidHex(String),
@@ -30,6 +43,18 @@ pub enum AddressError {
     UnknownNetwork(u8),
     /// Could not bech32m-encode the address.
     Encode(String),
+    /// The address has uppercase letters; only the lowercase form is accepted.
+    NotLowercase,
+    /// The address is not valid bech32m (bad characters, bad checksum, or plain bech32).
+    NotBech32m,
+    /// The address does not hold exactly 30 bytes.
+    InvalidLength,
+    /// The address starts with a byte that is no entity type.
+    UnknownEntityType(u8),
+    /// The address is for another network.
+    WrongNetwork,
+    /// The address's prefix does not match what it names.
+    WrongKind,
 }
 
 impl std::fmt::Display for AddressError {
@@ -56,6 +81,36 @@ impl std::fmt::Display for AddressError {
                 format!("could not encode the address: {e}"),
                 format!("no se pudo codificar la dirección: {e}")
             ),
+            AddressError::NotLowercase => tr!(
+                lang,
+                "the address must be written in lowercase".to_string(),
+                "la dirección debe ir en minúsculas".to_string()
+            ),
+            AddressError::NotBech32m => tr!(
+                lang,
+                "not a valid address (bech32m expected)".to_string(),
+                "no es una dirección válida (se espera bech32m)".to_string()
+            ),
+            AddressError::InvalidLength => tr!(
+                lang,
+                "the address does not hold 30 bytes".to_string(),
+                "la dirección no contiene 30 bytes".to_string()
+            ),
+            AddressError::UnknownEntityType(byte) => tr!(
+                lang,
+                format!("unknown entity type: {byte:#04x}"),
+                format!("tipo de entidad desconocido: {byte:#04x}")
+            ),
+            AddressError::WrongNetwork => tr!(
+                lang,
+                "the address is for another network".to_string(),
+                "la dirección es de otra red".to_string()
+            ),
+            AddressError::WrongKind => tr!(
+                lang,
+                "the address prefix does not match what it names".to_string(),
+                "el prefijo de la dirección no corresponde a lo que nombra".to_string()
+            ),
         };
         f.write_str(&msg)
     }
@@ -63,11 +118,13 @@ impl std::fmt::Display for AddressError {
 
 impl std::error::Error for AddressError {}
 
-/// Returns the Radix network by id (1 = mainnet, 2 = stokenet).
-pub fn network_by_id(network_id: u8) -> Option<NetworkDefinition> {
+/// The networks this SDK derives wallet addresses for: 1 = mainnet, 2 = Stokenet. Any other id
+/// is `None`; [`Network::from_id`] also knows the Radix team's test networks.
+#[must_use]
+pub fn network_by_id(network_id: u8) -> Option<Network> {
     match network_id {
-        1 => Some(NetworkDefinition::mainnet()),
-        2 => Some(NetworkDefinition::stokenet()),
+        1 => Some(Network::MAINNET),
+        2 => Some(Network::STOKENET),
         _ => None,
     }
 }
@@ -80,17 +137,10 @@ pub fn network_by_id(network_id: u8) -> Option<NetworkDefinition> {
 /// [`AddressError::InvalidHex`] when the string is not hex, and
 /// [`AddressError::InvalidKeyLength`] when it does not decode to exactly 32 bytes. Both are
 /// refused rather than padded or truncated: a silently altered key derives a VALID-looking
-/// address that nobody holds the key to.
+/// address that nobody holds the key to. [`AddressError::UnknownNetwork`] for an id
+/// [`network_by_id`] does not know.
 pub fn virtual_account_address(public_key_hex: &str, network_id: u8) -> Result<String, AddressError> {
-    let bytes = hex::decode(public_key_hex).map_err(|e| AddressError::InvalidHex(e.to_string()))?;
-    let pk = Ed25519PublicKey::try_from(bytes.as_slice()).map_err(|_| AddressError::InvalidKeyLength)?;
-    let network = network_by_id(network_id).ok_or(AddressError::UnknownNetwork(network_id))?;
-
-    let account = ComponentAddress::preallocated_account_from_public_key(&pk);
-    let encoder = AddressBech32Encoder::new(&network);
-    encoder
-        .encode(account.as_bytes())
-        .map_err(|e| AddressError::Encode(format!("{e:?}")))
+    ed25519_preallocated(Preallocated::Account, public_key_hex, network_id)
 }
 
 /// Derives the `identity_...` (bech32m) address of an Ed25519 virtual identity — a persona's
@@ -99,85 +149,16 @@ pub fn virtual_account_address(public_key_hex: &str, network_id: u8) -> Result<S
 /// # Errors
 /// As [`virtual_account_address`].
 pub fn virtual_identity_address(public_key_hex: &str, network_id: u8) -> Result<String, AddressError> {
-    let bytes = hex::decode(public_key_hex).map_err(|e| AddressError::InvalidHex(e.to_string()))?;
-    let pk = Ed25519PublicKey::try_from(bytes.as_slice()).map_err(|_| AddressError::InvalidKeyLength)?;
-    let network = network_by_id(network_id).ok_or(AddressError::UnknownNetwork(network_id))?;
-
-    let identity = ComponentAddress::preallocated_identity_from_public_key(&pk);
-    let encoder = AddressBech32Encoder::new(&network);
-    encoder
-        .encode(identity.as_bytes())
-        .map_err(|e| AddressError::Encode(format!("{e:?}")))
+    ed25519_preallocated(Preallocated::Identity, public_key_hex, network_id)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn derives_known_address() {
-        // Real key/address (Stokenet).
-        let pubkey = "fb92c06213fa5d789d90eafb919f2705fc2d665e918ffe69ceaf35a22531f32c";
-        let expected = "account_tdx_2_129uh80n80uc4dxr3qt8gyj5tfdsm27dle2sapu5yn55j0e73megq4x";
-        let derived = virtual_account_address(pubkey, 2).expect("derivation");
-        assert_eq!(derived, expected);
-    }
-
-    /// A persona's address comes from the same key by a DIFFERENT derivation: it must never come
-    /// out equal to the account's, or a persona proof would pass as an account proof.
-    #[test]
-    fn an_identity_is_not_the_account_of_the_same_key() {
-        let pubkey = "fb92c06213fa5d789d90eafb919f2705fc2d665e918ffe69ceaf35a22531f32c";
-        let identity = virtual_identity_address(pubkey, 2).expect("derivation");
-        assert!(identity.starts_with("identity_tdx_2_1"), "{identity}");
-        assert_ne!(identity, virtual_account_address(pubkey, 2).expect("derivation"));
-    }
-
-    #[test]
-    fn unknown_network_errors() {
-        let pubkey = "fb92c06213fa5d789d90eafb919f2705fc2d665e918ffe69ceaf35a22531f32c";
-        assert_eq!(
-            virtual_account_address(pubkey, 9),
-            Err(AddressError::UnknownNetwork(9))
-        );
-    }
-
-    /// Each id must map to ITS network and nothing else. The address prefix comes from here, so
-    /// a swapped or dropped arm derives a perfectly valid-looking address on the wrong ledger —
-    /// which is how funds go somewhere nobody holds the key to.
-    #[test]
-    fn every_network_id_maps_to_its_own_network() {
-        assert_eq!(
-            network_by_id(1).map(|n| n.hrp_suffix),
-            Some(NetworkDefinition::mainnet().hrp_suffix)
-        );
-        assert_eq!(
-            network_by_id(2).map(|n| n.hrp_suffix),
-            Some(NetworkDefinition::stokenet().hrp_suffix)
-        );
-        assert_ne!(
-            network_by_id(1).map(|n| n.hrp_suffix),
-            network_by_id(2).map(|n| n.hrp_suffix),
-            "mainnet and stokenet must not resolve to the same network"
-        );
-    }
-
-    /// An unknown id is `None`, not a default. Falling back to a network would mean deriving an
-    /// address for a chain the caller never asked about.
-    #[test]
-    fn an_unknown_network_id_has_no_network() {
-        for id in [0u8, 3, 99, 255] {
-            assert!(network_by_id(id).is_none(), "id {id} must not resolve");
-        }
-    }
-
-    /// The same key on two networks is two different accounts. Verification depends on it.
-    #[test]
-    fn the_same_key_derives_a_different_address_per_network() {
-        let pk = "b".repeat(64);
-        let main = virtual_account_address(&pk, 1);
-        let stoke = virtual_account_address(&pk, 2);
-        assert!(main.is_ok() && stoke.is_ok());
-        assert_ne!(main.unwrap(), stoke.unwrap());
-    }
+fn ed25519_preallocated(
+    what: Preallocated,
+    public_key_hex: &str,
+    network_id: u8,
+) -> Result<String, AddressError> {
+    let bytes = hex::decode(public_key_hex).map_err(|e| AddressError::InvalidHex(e.to_string()))?;
+    let key: [u8; 32] = bytes.try_into().map_err(|_| AddressError::InvalidKeyLength)?;
+    let network = network_by_id(network_id).ok_or(AddressError::UnknownNetwork(network_id))?;
+    Address::preallocated(what, &PublicKey::Ed25519(key)).encode(&network)
 }

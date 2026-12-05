@@ -38,6 +38,9 @@ cargo mutants \
     --file 'crates/rola/src/signed.rs' \
     --file 'crates/rola/src/canonical.rs' \
     --file 'crates/address/src/lib.rs' \
+    --file 'crates/address/src/address.rs' \
+    --file 'crates/address/src/entity.rs' \
+    --file 'crates/address/src/network.rs' \
     --file 'crates/keystore/src/lib.rs' \
     --file 'crates/connect-types/src/lib.rs' \
     --output "$OUT" \

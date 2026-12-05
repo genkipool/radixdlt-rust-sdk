@@ -14,7 +14,9 @@ cd "$(dirname "$0")/../.." || exit 1
 # crate path : minimum line coverage
 declare -A MIN=(
     ["rola/src/lib.rs"]=74           # signature verification
-    ["address/src/lib.rs"]=67        # address derivation
+    ["address/src/lib.rs"]=80        # address derivation
+    ["address/src/address.rs"]=96    # bech32m encoding and reading of addresses
+    ["address/src/entity.rs"]=100    # entity type byte <-> kind
     ["connect-types/src/lib.rs"]=93  # the wire schema, pure parsing
     ["keystore/src/lib.rs"]=79       # key custody
     ["i18n/src/lib.rs"]=65

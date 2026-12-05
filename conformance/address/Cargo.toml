@@ -1,0 +1,22 @@
+# Conformance of `radixdlt-address` against the official Radix library (radix-common).
+#
+# A workspace of its own and never published: the official library is the REFERENCE here, and
+# it must not come back into the dependency graph of anything the SDK ships. Run with
+# `cargo test` from this directory (CI does).
+[package]
+name = "radixdlt-address-conformance"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[workspace]
+
+[dependencies]
+
+[dev-dependencies]
+radixdlt-address = { path = "../../crates/address", version = "0.4.0" }
+# `secp256k1_sign_and_validate`: real Secp256k1 keys to derive preallocated addresses from.
+radix-common = { version = "1.4.0", features = ["secp256k1_sign_and_validate"] }
+bech32 = { version = "0.12", default-features = false, features = ["alloc"] }
+hex = "0.4"

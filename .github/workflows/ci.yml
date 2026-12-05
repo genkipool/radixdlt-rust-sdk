@@ -82,6 +82,25 @@ jobs:
       - run: cargo clippy --all-targets
       - run: cargo test
 
+  # radixdlt-address against the official Radix library, byte for byte. A workspace of its own so
+  # that the official crates (the reference) never re-enter what the SDK ships.
+  address-conformance:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: conformance/address
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: conformance/address
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets
+      - run: cargo test
+
   # ── Public API compatibility ─────────────────────────────────────────────────────────
   #
   # THE gate a library needs and a binary does not. Removing a public function or narrowing a
