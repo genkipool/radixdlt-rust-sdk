@@ -7,6 +7,38 @@ minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+### Changed
+
+- **`radixdlt-address` no longer depends on `radix-common`** (nor, through it, on `sbor`,
+  `ed25519-dalek` 2 and `curve25519-dalek` 4.1.3, RUSTSEC-2026-0620). It is written from the
+  public address format — an entity type byte and 29 bytes, bech32m (BIP-350) with a
+  human-readable part per entity kind and network — on `bech32` 0.12 and `blake2`. Every crate
+  that only derives or reads addresses (`rola`, `keystore`, `gate`, `connect-*` without the
+  `wallet` feature) is now free of the Radix engine tree; only `radixdlt-gateway-tx`, which builds
+  and signs transactions, still uses the official crates.
+- Byte-for-byte conformance with the official library is checked by a new, unpublished workspace,
+  `conformance/address`: 27,900 addresses on all nine networks the official library names
+  (18,000 preallocated accounts and identities from Ed25519 and Secp256k1 keys, 9,900 of all 22
+  entity types), encoded and read both ways; every other first byte refused by both; and
+  malformed input both must refuse (wrong network, wrong kind, plain bech32, mixed case, changed
+  characters, wrong length).
+- **Breaking (`radixdlt-address`)**: `network_by_id` returns the crate's own `Network` (same
+  `id`, `logical_name` and `hrp_suffix` fields, as `&'static str`) instead of
+  `radix_common::network::NetworkDefinition`. `AddressError` gains variants for reading addresses
+  and is now `#[non_exhaustive]`.
+- `radixdlt-gate` (`seal`) moves to `x25519-dalek` 3 (`curve25519-dalek` 5). An answer sealed
+  with the previous version still opens (known-answer test).
+
+### Added
+
+- `radixdlt-address`: `Address` (`from_bytes`, `preallocated` for Ed25519 and Secp256k1 keys,
+  `encode`, `decode`, `kind`, `entity_type`), `EntityType`, `AddressKind`, `PublicKey`,
+  `Preallocated`, and `Network` with every network the official library names
+  (`Network::from_id`). `decode` accepts only the canonical form: lowercase bech32m, 30 bytes, a
+  known entity type and the prefix that entity type has on the given network. An all-uppercase
+  address, which BIP-350 and the official library accept, is refused on purpose: one address,
+  one spelling.
+
 ## [connector-v0.9.9] - 2026-11-03
 
 ### Changed

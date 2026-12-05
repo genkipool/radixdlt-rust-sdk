@@ -197,4 +197,27 @@ mod tests {
         assert_eq!(seal(b"x", &"00".repeat(32), "c"), Err(SealError::BadKey));
         Ok(())
     }
+
+    /// An answer sealed by the previous X25519 implementation (x25519-dalek 2) still opens, and the
+    /// public key of a saved secret is unchanged: moving to x25519-dalek 3 must not strand keys a
+    /// gateway saved, nor answers already on their way.
+    #[test]
+    fn an_answer_sealed_before_the_x25519_upgrade_still_opens() -> Result<(), SealError> {
+        let client = OneTimeKey::from_secret_bytes([7u8; 32]);
+        assert_eq!(
+            client.public_hex(),
+            "13be4feaeaf204c7fd3358fc9c00721881d174278128227ec674f37f7fe97b6d"
+        );
+        let sealed = Sealed {
+            epk: "dd449e02fc73cce2e5eb804de2c05faf3812e465b613878e72f9c2a178bdcc5f".into(),
+            nonce: "0e576c9849beae05967b262e".into(),
+            ct: "785f6100e5a6fa8fcf895a3674d0376f77f7e0997eef27b0dd6940a513c095543e831f23ae35269ebe7098bf"
+                .into(),
+        };
+        assert_eq!(
+            client.open(&sealed, "pamauthority-net:kat")?,
+            b"sealed before x25519-dalek 3"
+        );
+        Ok(())
+    }
 }
