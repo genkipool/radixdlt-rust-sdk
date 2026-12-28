@@ -372,6 +372,22 @@ fn a_passkey_assertion_is_bound_to_its_site_and_this_login() {
     }
 }
 
+/// The challenge travels inside `clientDataJSON`: an assertion for one login does not open another.
+#[test]
+fn a_passkey_assertion_proves_nothing_about_another_challenge() {
+    let (hardware, cert, account) = passkey();
+    let proof = SignedProof::from_json(&webauthn_proof(&hardware, &cert, &GOOD)).unwrap();
+    let other = "00".repeat(32);
+    let bent = Request {
+        challenge_hex: &other,
+        ..request("web")
+    };
+    assert_eq!(
+        verify_signed(&account, Holder::Account, &proof, &bent),
+        Err(SignedError::DelegateSignature)
+    );
+}
+
 #[test]
 fn a_signature_of_the_wrong_kind_is_refused() {
     let (hardware, cert, account) = passkey();

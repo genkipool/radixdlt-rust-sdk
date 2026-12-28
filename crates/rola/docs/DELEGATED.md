@@ -88,7 +88,8 @@ digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canonical(certificate w
 `canonical` is the JSON text, in UTF-8, with the keys of every object, at any depth, sorted by UTF-16 code
 units (the default `sort()` of JavaScript), without spaces, and with strings escaped as `JSON.stringify`
 does it. Numbers are integers from -(2^53 - 1) to 2^53 - 1, written without a point or an exponent; any other
-number makes the certificate invalid.
+number makes the certificate invalid. A zero with a minus sign (`-0`) makes the certificate invalid too,
+and so does a text with half of a surrogate pair, such as `"\ud800"`.
 
 **A certificate is valid if all of this is true:**
 
@@ -177,7 +178,8 @@ accepted if all of this is true:
    `approve`: those two are only for people;
 5. the P-256 signature is correct ([section 3](#3-the-delegated-proof)).
 
-`purpose` says what the signature opens. Each verifier chooses its own names, except `web` and `approve`.
+`purpose` says what the signature opens. Each verifier chooses its own names for
+`purpose`, except `web` and `approve`.
 PamAuthority, the access control system for which this format was made, uses these:
 
 | `purpose` | What it opens |

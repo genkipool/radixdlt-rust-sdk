@@ -88,7 +88,8 @@ digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canónico(certificado s
 `canónico` es el texto JSON, en UTF-8, con las claves de cada objeto, a cualquier profundidad, ordenadas por
 unidades UTF-16 (el `sort()` de JavaScript), sin espacios y con los textos escapados como lo hace
 `JSON.stringify`. Los números son enteros de -(2^53 - 1) a 2^53 - 1, escritos sin punto ni exponente;
-cualquier otro número hace que el certificado no valga.
+cualquier otro número hace que el certificado no valga. Un cero con signo menos (`-0`) también hace que el
+certificado no valga, y lo mismo un texto con medio par sustituto, como `"\ud800"`.
 
 **Un certificado vale si se cumple todo esto:**
 
@@ -178,7 +179,8 @@ delegada se acepta si se cumple todo esto:
    `approve`: esos dos son solo para personas;
 5. la firma P-256 es correcta ([apartado 3](#3-la-prueba-delegada)).
 
-`purpose` dice qué abre la firma. Cada verificador elige sus nombres, salvo `web` y `approve`.
+`purpose` dice qué abre la firma. Cada verificador elige los nombres que usa en `purpose`, salvo `web` y
+`approve`.
 PamAuthority, el sistema de control de accesos para el que se hizo este formato, usa estos:
 
 | `purpose` | Qué abre |

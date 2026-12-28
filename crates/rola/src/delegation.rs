@@ -448,6 +448,37 @@ pub(crate) mod tests {
         assert!(matches!(Delegation::verify(&alg), Err(SignedError::Malformed(_))));
     }
 
+    /// `signatures` is not signed: a field added there would be one that nobody checked.
+    #[test]
+    fn an_unknown_field_inside_an_object_is_refused() {
+        let (_, cert) = person();
+        for path in ["/delegate", "/signatures", "/signatures/account"] {
+            let mut bent = cert.clone();
+            bent.pointer_mut(path).unwrap()["extra"] = json!("x");
+            let refused = Delegation::verify(&signed_again(bent));
+            assert!(matches!(refused, Err(SignedError::Malformed(_))), "{path}");
+        }
+    }
+
+    /// Both would be signed as something else is written: `0`, and the escape that JavaScript keeps.
+    #[test]
+    fn a_minus_zero_and_half_a_surrogate_pair_are_refused() {
+        let (_, mut cert) = person();
+        cert["createdAt"] = json!(0);
+        let text = signed_again(cert).to_string();
+        let verified = |text: &str| {
+            let cert = serde_json::from_str(text).ok()?;
+            Delegation::verify(&cert).ok()
+        };
+        assert!(verified(&text).is_some());
+        let zero = text.replace("\"createdAt\":0", "\"createdAt\":-0");
+        let half = text.replace("\"label\":\"", "\"label\":\"\\ud800");
+        for bent in [zero, half] {
+            assert_ne!(bent, text);
+            assert!(verified(&bent).is_none(), "{bent}");
+        }
+    }
+
     #[test]
     fn the_delegated_key_must_be_a_curve_point() {
         let (_, cert) = person();
@@ -531,6 +562,18 @@ pub(crate) mod tests {
         }
     }
 
+    /// The point of order one "signs" anything unless the check is strict, and nobody holds its key.
+    #[test]
+    fn a_small_order_root_key_is_refused() {
+        let (_, mut cert) = person();
+        let key = format!("01{}", "00".repeat(31));
+        cert["account"] = json!(virtual_account_address(&key, NETWORK).unwrap());
+        cert = signed_again(cert);
+        cert["signatures"]["account"] =
+            json!({"signature": format!("{key}{}", "00".repeat(32)), "publicKey": key});
+        assert_eq!(Delegation::verify(&cert), Err(SignedError::RootSignature));
+    }
+
     #[test]
     fn rp_id_goes_with_webauthn_and_purposes_with_agents() {
         let (_, cert) = person();
@@ -543,6 +586,14 @@ pub(crate) mod tests {
             Delegation::verify(&purposes),
             Err(SignedError::Malformed(_))
         ));
+        for (purposes, kind) in [(None, "webauthn"), (Some(&["login"][..]), "tpm")] {
+            let (_, mut bare) = certificate(purposes, kind, (kind == "webauthn").then_some("example.com"));
+            let fields = bare.as_object_mut().unwrap();
+            fields.remove("rpId");
+            fields.remove("purposes");
+            let refused = Delegation::verify(&signed_again(bare));
+            assert!(matches!(refused, Err(SignedError::Malformed(_))), "{kind}");
+        }
     }
 
     #[test]
