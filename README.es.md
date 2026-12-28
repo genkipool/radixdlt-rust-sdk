@@ -20,6 +20,7 @@ integraciones de wallet en Rust puro.
 | [`radixdlt-rola`](crates/rola) | Autenticación off-ledger ROLA (equivalente a `@radixdlt/rola`) |
 | [`radixdlt-gate`](crates/gate) | Credenciales cortas a partir de una firma de la billetera, atadas a una clave de quien las pide (petición, verificación sin red, respuestas cifradas para una clave de un solo uso) |
 | [`radixdlt-sign`](crates/sign) | Ficheros y versiones de programas firmados con una billetera, sin transacción: la firma dice para qué es y se comprueba sin conexión. También lee los certificados de Radix Seal |
+| [`radixdlt-sign-cli`](crates/sign-cli) | `radix-sign`, un **programa** que pide a la billetera de tu móvil que firme ficheros o una versión, y comprueba esas firmas |
 | [`radixdlt-address`](crates/address) | Direcciones de Radix: deriva la cuenta o identidad de una clave, codifica y lee cualquier dirección |
 | [`radixdlt-keystore`](crates/keystore) | Keystore Ed25519 cifrado (scrypt + AES-256-GCM) |
 | [`radixdlt-gateway-tx`](crates/gateway-tx) | Cliente del Gateway + firma local de transacciones |
@@ -54,8 +55,8 @@ radixdlt-sdk = { version = "0.3", features = ["full"] }
   él. Se instala desde GitHub (`cargo install --git …` o los scripts de
   [`scripts/`](scripts)); consulta su [README](crates/connector-mcp) para las
   herramientas y la configuración.
-- **Workspaces.** `radixdlt-connect-webrtc`, `radixdlt-connect-iroh` y `radixdlt-connector-mcp`
-  son workspaces aislados (árboles de dependencias pesados de WebRTC / QUIC); el resto
+- **Workspaces.** `radixdlt-connect-webrtc`, `radixdlt-connect-iroh`,
+  `radixdlt-connect-auto`, `radixdlt-connector-mcp` y `radixdlt-sign-cli` son workspaces aislados (árboles de dependencias pesados de WebRTC / QUIC); el resto
   comparten el workspace principal.
 
 ## Autor

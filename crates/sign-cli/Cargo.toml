@@ -1,0 +1,45 @@
+# Isolated workspace, as `radixdlt-connect-auto`'s: its `webrtc` tree cannot be resolved together with
+# the main SDK workspace. It shares the other crates by path.
+[workspace]
+
+[package]
+name = "radixdlt-sign-cli"
+description = "radix-sign: signs files and software releases with the Radix Wallet on your phone, and checks those signatures. No transaction, no fee and no key file."
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/genkipool/radixdlt-rust-sdk"
+authors = ["Luis Alberto Reoyo Bolaños <68571366+genkipool@users.noreply.github.com>"]
+rust-version = "1.87"
+keywords = ["radix", "radixdlt", "signature", "release", "wallet"]
+categories = ["cryptography::cryptocurrencies", "command-line-utilities"]
+readme = "README.md"
+
+[[bin]]
+name = "radix-sign"
+path = "src/main.rs"
+
+[dependencies]
+radixdlt-connect-auto = { path = "../connect-auto", version = "0.4.9" }
+radixdlt-connect-types = { path = "../connect-types", version = "0.3.0", features = ["qr"] }
+radixdlt-i18n = { path = "../i18n", version = "0.3.0" }
+radixdlt-sign = { path = "../sign", version = "0.3.0" }
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+ed25519-dalek = "3"
+getrandom = "0.4"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+
+[dev-dependencies]
+# The test from end to end uses connect-iroh's simulated wallet and in-process relay
+# (`../connect-iroh/tests/support`), which need these.
+radixdlt-connect-iroh = { path = "../connect-iroh", version = "0.3.8", default-features = false }
+radixdlt-address = { path = "../address", version = "0.4.0" }
+radixdlt-rola = { path = "../rola", version = "0.3.0" }
+radix-connect-iroh = { git = "https://github.com/genkipool/radix-connect-iroh", tag = "v0.2.0", version = "0.2.0" }
+iroh-relay = { version = "1.4.1", default-features = false, features = ["server", "tls-ring"] }
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }

@@ -19,6 +19,7 @@ off-ledger primitives that, until now, only existed in JavaScript/TypeScript. Bu
 | [`radixdlt-rola`](crates/rola) | ROLA off-ledger authentication (drop-in for `@radixdlt/rola`) |
 | [`radixdlt-gate`](crates/gate) | Short-lived credentials from a wallet signature, bound to a key the requester holds (request, offline verification, answers sealed to a one-time key) |
 | [`radixdlt-sign`](crates/sign) | Files and software releases signed with a wallet, without a transaction: the signature says what it is for and is checked offline. Also reads Radix Seal certificates |
+| [`radixdlt-sign-cli`](crates/sign-cli) | `radix-sign`, a **program** that asks the wallet on your phone to sign files or a release, and checks those signatures |
 | [`radixdlt-address`](crates/address) | Radix addresses: derive a key's account or identity, encode and read any address |
 | [`radixdlt-keystore`](crates/keystore) | Encrypted Ed25519 keystore (scrypt + AES-256-GCM) |
 | [`radixdlt-gateway-tx`](crates/gateway-tx) | Gateway client + local transaction signing |
@@ -51,9 +52,9 @@ radixdlt-sdk = { version = "0.3", features = ["full"] }
   the phone approves and the private key never leaves it. It installs from GitHub
   (`cargo install --git …` or the scripts in [`scripts/`](scripts)); see its
   [README](crates/connector-mcp) for the tools and setup.
-- **Workspaces.** `radixdlt-connect-webrtc`, `radixdlt-connect-iroh` and
-  `radixdlt-connector-mcp` are isolated workspaces (heavy WebRTC / QUIC dependency
-  trees); the rest share the main workspace.
+- **Workspaces.** `radixdlt-connect-webrtc`, `radixdlt-connect-iroh`,
+  `radixdlt-connect-auto`, `radixdlt-connector-mcp` and `radixdlt-sign-cli` are isolated
+  workspaces (heavy WebRTC / QUIC dependency trees); the rest share the main workspace.
 
 ## Author
 

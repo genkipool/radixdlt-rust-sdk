@@ -51,6 +51,9 @@ minor versions may contain breaking changes.
   known entity type and the prefix that entity type has on the given network. An all-uppercase
   address, which BIP-350 and the official library accept, is refused on purpose: one address,
   one spelling.
+- **`radixdlt-sign-cli`**, a new program, `radix-sign`: pairs a phone with a QR, asks its Radix Wallet to
+  sign files or a software release, and checks those signatures without a connection. It writes a
+  signature only when it is of those files and of an account in the list.
 
 ## [connector-v0.9.9] - 2026-11-03
 

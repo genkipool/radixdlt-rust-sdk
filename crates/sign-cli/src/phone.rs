@@ -1,0 +1,214 @@
+//! The phone: pairing its Radix Wallet, and asking it to sign.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ed25519_dalek::SigningKey;
+use radixdlt_connect_auto::{DappContext, Identity, Link, LinkState, WalletConnector};
+use radixdlt_connect_types::{extract_proofs, AccountsWanted, Quantity};
+use radixdlt_i18n::{tr, Lang};
+use radixdlt_sign::{Signature, SignatureState, SignedStatement, Statement, Trust};
+use serde_json::Value;
+
+const PAIRING: Duration = Duration::from_secs(300);
+const SIGNING: Duration = Duration::from_secs(300);
+
+/// Where the paired phones are kept: `RADIX_SIGN_HOME`, or a folder of its own in the user's
+/// configuration.
+///
+/// # Errors
+/// When the system says no such folder.
+pub fn state_path() -> Result<PathBuf, String> {
+    let folder = match std::env::var_os("RADIX_SIGN_HOME").filter(|folder| !folder.is_empty()) {
+        Some(folder) => PathBuf::from(folder),
+        None => dirs::config_dir()
+            .ok_or_else(|| {
+                tr!(
+                    Lang::detect(),
+                    "no folder to keep the paired phone in: set RADIX_SIGN_HOME",
+                    "no hay carpeta donde guardar el móvil enlazado: define RADIX_SIGN_HOME"
+                )
+                .to_string()
+            })?
+            .join("radix-sign"),
+    };
+    Ok(folder.join("connector.json"))
+}
+
+/// Pairs a phone: `show` gets the text of the QR that its Radix Wallet has to scan.
+///
+/// # Errors
+/// Why it was not paired, for a person to read.
+pub async fn pair(
+    wallet: &WalletConnector,
+    state_path: &Path,
+    label: &str,
+    show: impl FnOnce(String),
+) -> Result<(), String> {
+    let mut state = if state_path.exists() {
+        load(state_path)?
+    } else {
+        new_state(state_path)?
+    };
+    if state.all_links().iter().any(|link| named(link, label)) {
+        return Err(tr!(
+            Lang::detect(),
+            format!("there is already a phone called «{label}»: give another --name"),
+            format!("ya hay un móvil llamado «{label}»: pon otro --name")
+        ));
+    }
+    let (password, paired) = wallet
+        .pair(
+            &state.identity.private_key,
+            &state.identity.public_key,
+            show,
+            PAIRING,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    state.add_or_replace_link(paired.into_link(&password, Some(label.to_string()), now.to_string()));
+    save(state_path, &state)
+}
+
+/// Asks the phone to sign `statement` with one of the accounts of `trust`, and returns it signed.
+/// `sent` is called once the phone is known and before it is asked.
+///
+/// # Errors
+/// Why there is no signature, for a person to read. One that does not hold, or made by an account
+/// that `trust` does not list, is an error too.
+pub async fn sign(
+    wallet: &WalletConnector,
+    state_path: &Path,
+    phone: Option<&str>,
+    statement: Statement,
+    trust: &Trust,
+    sent: impl FnOnce(),
+) -> Result<SignedStatement, String> {
+    let link = choose(state_path, phone)?;
+    let context = DappContext::new(trust.network_id, &trust.dapp, &trust.origin);
+    let wanted = AccountsWanted {
+        quantity: Quantity::Exactly(1),
+        challenge: Some(statement.digest().to_string()),
+    };
+    sent();
+    let answer = wallet
+        .request_unauthorized(&link, Some(&wanted), None, &context, SIGNING)
+        .await
+        .map_err(|e| e.to_string())?;
+    let signature = signature_of(&answer, trust)?;
+    let signed = SignedStatement::new(statement, vec![signature]).map_err(|e| e.to_string())?;
+    match signed.explain(trust).first() {
+        Some(explained) if explained.state == SignatureState::Counted => Ok(signed),
+        Some(explained) => Err(explained.to_string()),
+        None => Err(no_proof()),
+    }
+}
+
+fn signature_of(answer: &Value, trust: &Trust) -> Result<Signature, String> {
+    let proofs = extract_proofs(answer).map_err(|e| e.to_string())?;
+    let (account, proof) = proofs.into_iter().next().ok_or_else(no_proof)?;
+    let signed = serde_json::json!({
+        "account": account, "dapp": trust.dapp, "origin": trust.origin, "proof": proof,
+    });
+    Signature::from_value(&signed).ok_or_else(|| {
+        tr!(
+            Lang::detect(),
+            format!(
+                "{account}: only accounts with an Ed25519 key can sign, not those of the Olympia network"
+            ),
+            format!("{account}: solo pueden firmar las cuentas con clave Ed25519, no las de la red Olympia")
+        )
+    })
+}
+
+fn no_proof() -> String {
+    tr!(
+        Lang::detect(),
+        "the wallet answered without a signature",
+        "la billetera contestó sin ninguna firma"
+    )
+    .to_string()
+}
+
+fn choose(state_path: &Path, phone: Option<&str>) -> Result<Link, String> {
+    let lang = Lang::detect();
+    let state = if state_path.exists() {
+        Some(load(state_path)?)
+    } else {
+        None
+    };
+    let links = state.as_ref().map_or(&[][..], LinkState::all_links);
+    let names = || {
+        let names: Vec<&str> = links.iter().filter_map(|link| link.label.as_deref()).collect();
+        names.join(", ")
+    };
+    match (phone, links) {
+        (_, []) => Err(tr!(
+            lang,
+            "no phone is paired yet: run `radix-sign pair`",
+            "aún no hay ningún móvil enlazado: ejecuta `radix-sign pair`"
+        )
+        .to_string()),
+        (None, [link]) => Ok(link.clone()),
+        (None, _) => Err(tr!(
+            lang,
+            format!("several phones are paired; choose one with --phone: {}", names()),
+            format!("hay varios móviles enlazados; elige uno con --phone: {}", names())
+        )),
+        (Some(name), _) => links
+            .iter()
+            .find(|link| named(link, name))
+            .cloned()
+            .ok_or_else(|| {
+                tr!(
+                    lang,
+                    format!("no phone is called «{name}»; there are: {}", names()),
+                    format!("ningún móvil se llama «{name}»; hay: {}", names())
+                )
+            }),
+    }
+}
+
+fn named(link: &Link, name: &str) -> bool {
+    link.label.as_deref() == Some(name)
+}
+
+fn new_state(path: &Path) -> Result<LinkState, String> {
+    let mut secret = [0u8; 32];
+    getrandom::fill(&mut secret).map_err(|e| e.to_string())?;
+    let key = SigningKey::from_bytes(&secret);
+    let state = LinkState {
+        version: 1,
+        identity: Identity {
+            private_key: hex::encode(key.to_bytes()),
+            public_key: hex::encode(key.verifying_key().to_bytes()),
+        },
+        link: None,
+        links: Vec::new(),
+        retired_links: Vec::new(),
+    };
+    // The file has the keys of the link: nobody else may enter its folder, not even while it is
+    // being written.
+    if let Some(folder) = path.parent() {
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder
+            .create(folder)
+            .map_err(|e| format!("{}: {e}", folder.display()))?;
+    }
+    save(path, &state)?;
+    Ok(state)
+}
+
+fn load(path: &Path) -> Result<LinkState, String> {
+    LinkState::load(&path.to_string_lossy()).map_err(|e| e.to_string())
+}
+
+fn save(path: &Path, state: &LinkState) -> Result<(), String> {
+    state.save(&path.to_string_lossy()).map_err(|e| e.to_string())
+}

@@ -85,6 +85,24 @@ jobs:
       - run: cargo clippy --all-targets
       - run: cargo test
 
+  # radixdlt-sign-cli is an isolated workspace too, for the same reason.
+  sign-cli:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/sign-cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/sign-cli
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --locked
+
   # radixdlt-address against the official Radix library, byte for byte. A workspace of its own so
   # that the official crates (the reference) never re-enter what the SDK ships.
   address-conformance:
