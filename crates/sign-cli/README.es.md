@@ -99,8 +99,8 @@ Para enlazar varios móviles, ponle un nombre a cada uno con `radix-sign pair --
 
 ## Idioma
 
-La ayuda y los mensajes salen en español si el sistema está en español; si no, en inglés. Para elegir, pon
-`RADIXDLT_LANG` a `es` o `en`.
+La ayuda y los mensajes salen en español si el sistema está en español; si no, en inglés. Para elegir, define
+`RADIXDLT_LANG` como `es` o `en`.
 
 ## Licencia
 

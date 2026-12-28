@@ -117,7 +117,18 @@ fn translate_argument(arg: Arg, value: &'static str, text: &'static str) -> Arg 
     } else {
         "Opciones"
     };
-    let long = if arg.get_id() == "trust" { TRUST } else { text };
+    // clap's own text says when there is a longer help; `pair` and `unpair` have none.
+    let has_more = arg
+        .get_help()
+        .is_some_and(|help| help.to_string().contains("'--help'"));
+    let (text, long) = match arg.get_id().as_str() {
+        "trust" => (text, TRUST),
+        "help" if has_more => (
+            "Muestra la ayuda (con más detalle: `--help`)",
+            "Muestra la ayuda (resumida: `-h`)",
+        ),
+        _ => (text, text),
+    };
     let arg = arg
         .help(text)
         .long_help(long)
@@ -144,9 +155,12 @@ pub(crate) fn explain(error: &Error) -> Option<String> {
         | ErrorKind::DisplayVersion
         | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => return None,
         ErrorKind::MissingRequiredArgument => format!("falta {arg}"),
-        ErrorKind::UnknownArgument => format!("no se conoce {arg}"),
+        ErrorKind::UnknownArgument if arg.starts_with('-') => format!("no se conoce la opción {arg}"),
+        ErrorKind::UnknownArgument => format!("sobra «{arg}»"),
+        ErrorKind::TooManyValues => format!("{arg} no lleva ningún valor"),
+        ErrorKind::InvalidUtf8 => "hay caracteres que no son UTF-8 válido".to_string(),
         ErrorKind::InvalidSubcommand => {
-            format!("no existe la orden {}", said(ContextKind::InvalidSubcommand))
+            format!("no existe la orden «{}»", said(ContextKind::InvalidSubcommand))
         }
         ErrorKind::ArgumentConflict => match said(ContextKind::PriorArg) {
             prior if prior.is_empty() || prior == arg => format!("{arg} solo se puede poner una vez"),
@@ -155,7 +169,7 @@ pub(crate) fn explain(error: &Error) -> Option<String> {
         ErrorKind::InvalidValue if said(ContextKind::InvalidValue).is_empty() => {
             format!("falta el valor de {arg}")
         }
-        _ => format!("no se entiende lo escrito ({})", error.kind()),
+        _ => "no se entiende lo escrito".to_string(),
     };
     Some(format!(
         "radix-sign: {what}\n\nPara ver la ayuda: radix-sign --help"

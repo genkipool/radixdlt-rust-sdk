@@ -214,8 +214,13 @@ fn the_help_and_the_errors_of_the_command_line_are_in_spanish_too() {
         }
     }
     for (args, says) in [
-        ("pear", "no existe la orden pear"),
-        ("pair --nme x", "no se conoce --nme"),
+        ("pear", "no existe la orden «pear»"),
+        ("pair --nme x", "no se conoce la opción --nme"),
+        ("verify --trust t --purpose a signed.json b", "sobra «b»"),
+        (
+            "files --purpose d --trust t --replace=yes a",
+            "--replace no lleva ningún valor",
+        ),
         ("files --trust t a", "falta --purpose"),
         ("verify --trust", "falta el valor de --trust"),
         (
@@ -230,4 +235,34 @@ fn the_help_and_the_errors_of_the_command_line_are_in_spanish_too() {
     assert!(run(folder.path(), "help pair")
         .1
         .contains("Usage: radix-sign pair"));
+}
+
+#[test]
+fn both_languages_end_in_the_same_way() {
+    let folder = tempfile::tempdir().unwrap();
+    let ends = |lang: &str, args: &[&str]| {
+        let done = Command::new(env!("CARGO_BIN_EXE_radix-sign"))
+            .args(args)
+            .env("RADIX_SIGN_HOME", folder.path())
+            .env("RADIXDLT_LANG", lang)
+            .output()
+            .unwrap();
+        let said = String::from_utf8([&done.stdout[..], &done.stderr].concat()).unwrap();
+        let where_said = (done.stdout.is_empty(), done.stderr.is_empty());
+        ((done.status.code(), where_said), said)
+    };
+    for (args, says) in [
+        (&[][..], "<ORDEN>"),
+        (&["--version"], env!("CARGO_PKG_VERSION")),
+        (&["--help"], "Órdenes:"),
+        (&["files", "-h"], "con más detalle: `--help`"),
+        (&["files", "--help"], "\"network\": 1"),
+        (&["files", "--help"], "--purpose <PARA_QUÉ>"),
+        (&["pear"], "no existe la orden"),
+        (&["files"], "falta"),
+    ] {
+        let (spanish, said) = ends("es", args);
+        assert_eq!(spanish, ends("en", args).0, "{args:?}");
+        assert!(said.contains(says), "{said}");
+    }
 }
