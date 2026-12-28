@@ -88,8 +88,8 @@ digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canonical(certificate w
 `canonical` is the JSON text, in UTF-8, with the keys of every object, at any depth, sorted by UTF-16 code
 units (the default `sort()` of JavaScript), without spaces, and with strings escaped as `JSON.stringify`
 does it. Numbers are integers from -(2^53 - 1) to 2^53 - 1, written without a point or an exponent; any other
-number makes the certificate invalid. A zero with a minus sign (`-0`) makes the certificate invalid too,
-and so does a text with half of a surrogate pair, such as `"\ud800"`.
+number makes the certificate invalid. A zero with a minus sign (`-0`), or a text with half of a surrogate
+pair, such as `"\ud800"`, makes the certificate invalid too.
 
 **A certificate is valid if all of this is true:**
 

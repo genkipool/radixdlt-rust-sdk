@@ -74,9 +74,9 @@ Canonical JSON is the JSON text with no spaces or line breaks, in UTF-8, where:
   minus sign, such as `-0` or `-0.0`, is refused too.
 
 Some JSON readers do not keep how a number was written: `JSON.parse` turns `1.0` into `1`, and `serde_json`
-with its option `arbitrary_precision` turns `-0` into `0`. A program that uses them accepts the file, and
-the digest is the one of `1` or `0`. That conversion does not let anybody change what was signed: the
-program uses the same number from which it calculates the digest.
+before version 1.0.152, with its option `arbitrary_precision`, turns `-0` into `0`. A program that uses them
+accepts the file, and the digest is the one of `1` or `0`. That conversion does not let anybody change what
+was signed: the program uses the same number from which it calculates the digest.
 
 If an object of the file repeats a key, the last one counts, as in `JSON.parse`.
 

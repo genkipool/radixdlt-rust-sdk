@@ -90,7 +90,8 @@ bech32 = { version = "0.12", default-features = false, features = ["alloc"] }
 radix-common = "1.3.1"
 radix-transactions = "1.3.1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# From 1.0.152 on, `-0` keeps its sign with `arbitrary_precision` too: a signed text with `-0` is refused.
+serde_json = "1.0.152"
 scrypt = { version = "0.12", default-features = false }
 aes-gcm = { version = "0.11", features = ["alloc"] }
 getrandom = "0.4"

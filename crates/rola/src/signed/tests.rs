@@ -1,7 +1,7 @@
 //! Each test starts from a genuine proof and bends ONE thing.
 
 use super::*;
-use crate::delegation::tests::{certificate, person, NETWORK};
+use crate::delegation::tests::{certificate, certificate_on, person, NETWORK};
 use ed25519_dalek::Signer as _;
 use p256::ecdsa::SigningKey as P256Secret;
 use serde_json::json;
@@ -54,6 +54,13 @@ fn a_wallet_proof_still_verifies_for_its_account_and_its_persona() {
     let proof = json!({"publicKey": pk, "signature": hex::encode(key.sign(&rola_message()).to_bytes())});
     let account = radixdlt_address::virtual_account_address(&pk, NETWORK).unwrap();
     let identity = radixdlt_address::virtual_identity_address(&pk, NETWORK).unwrap();
+    // The Radix Wallet also names its curve.
+    let mut named = proof.clone();
+    named["curve"] = json!("curve25519");
+    assert_eq!(
+        check(&account, Holder::Account, &named, "login"),
+        Ok(Method::Wallet)
+    );
     assert_eq!(
         check(&account, Holder::Account, &proof, "login"),
         Ok(Method::Wallet)
@@ -84,6 +91,22 @@ fn a_delegated_proof_answers_for_both_addresses_and_says_who_signed() {
             }
             other => panic!("expected a delegated signer, got {other:?}"),
         }
+    }
+}
+
+/// The other two kinds of proof that are good: a Secure Enclave key, and a certificate for Mainnet.
+#[test]
+fn a_secure_enclave_key_and_a_mainnet_certificate_are_accepted() {
+    for (network, kind) in [(NETWORK, "secure-enclave"), (1, "tpm")] {
+        let (hardware, cert) = certificate_on(network, None, kind, None);
+        let (account, _) = addresses(&cert);
+        let proof = SignedProof::from_json(&raw_proof(&hardware, &cert)).unwrap();
+        let asked = Request {
+            network_id: network,
+            ..request("login")
+        };
+        let signed = verify_signed(&account, Holder::Account, &proof, &asked);
+        assert!(matches!(signed, Ok(Method::Delegated { .. })), "{network} {kind}");
     }
 }
 
@@ -124,6 +147,12 @@ fn only_the_named_key_signs() {
     let (account, _) = addresses(&cert);
     assert_eq!(
         check(&account, Holder::Account, &raw_proof(&intruder, &cert), "login"),
+        Err(SignedError::DelegateSignature)
+    );
+    let (_, cert, account) = passkey();
+    let forged = webauthn_proof(&intruder, &cert, &GOOD);
+    assert_eq!(
+        check(&account, Holder::Account, &forged, "web"),
         Err(SignedError::DelegateSignature)
     );
 }
@@ -232,7 +261,7 @@ struct Assertion {
     kind: &'static str,
     origin: &'static str,
     rp: &'static str,
-    cross_origin: bool,
+    cross_origin: Option<bool>,
     counter: &'static [u8],
 }
 
@@ -241,7 +270,7 @@ const GOOD: Assertion = Assertion {
     kind: "webauthn.get",
     origin: ORIGIN,
     rp: RP,
-    cross_origin: false,
+    cross_origin: Some(false),
     counter: &[0, 0, 0, 1],
 };
 
@@ -250,13 +279,15 @@ fn webauthn_proof(hardware: &P256Secret, cert: &Value, a: &Assertion) -> Value {
     let mut authenticator_data = Sha256::digest(a.rp.as_bytes()).to_vec();
     authenticator_data.push(a.flags);
     authenticator_data.extend_from_slice(a.counter);
-    let client_data = json!({
+    let mut client_data = json!({
         "type": a.kind,
         "challenge": URL_SAFE_NO_PAD.encode(rola_message()),
         "origin": a.origin,
-        "crossOrigin": a.cross_origin,
-    })
-    .to_string();
+    });
+    if let Some(cross_origin) = a.cross_origin {
+        client_data["crossOrigin"] = json!(cross_origin);
+    }
+    let client_data = client_data.to_string();
     let mut signed = authenticator_data.clone();
     signed.extend_from_slice(&Sha256::digest(client_data.as_bytes()));
     let signature: P256Signature = hardware.sign(&signed);
@@ -356,7 +387,7 @@ fn a_passkey_assertion_is_bound_to_its_site_and_this_login() {
             ..GOOD
         },
         Assertion {
-            cross_origin: true,
+            cross_origin: Some(true),
             ..GOOD
         },
     ] {
@@ -386,6 +417,50 @@ fn a_passkey_assertion_proves_nothing_about_another_challenge() {
         verify_signed(&account, Holder::Account, &proof, &bent),
         Err(SignedError::DelegateSignature)
     );
+}
+
+/// Some browsers leave `crossOrigin` out when it is false.
+#[test]
+fn a_passkey_assertion_without_cross_origin_is_accepted() {
+    let (hardware, cert, account) = passkey();
+    let without = Assertion {
+        cross_origin: None,
+        ..GOOD
+    };
+    let proof = webauthn_proof(&hardware, &cert, &without);
+    assert!(check(&account, Holder::Account, &proof, "web").is_ok());
+}
+
+/// WebAuthn does not ask for a low S: both twins of a passkey's signature are good.
+#[test]
+fn both_s_of_a_passkey_signature_are_accepted() {
+    let (hardware, cert, account) = passkey();
+    let mut proof = webauthn_proof(&hardware, &cert, &GOOD);
+    let der = proof["webauthn"]["signature"].as_str().unwrap();
+    let signature = P256Signature::from_der(&URL_SAFE_NO_PAD.decode(der).unwrap()).unwrap();
+    let low = signature.normalize_s();
+    let (r, s) = low.split_scalars();
+    let high = P256Signature::from_scalars(r, -*s).unwrap();
+    for twin in [low, high] {
+        proof["webauthn"]["signature"] = json!(URL_SAFE_NO_PAD.encode(twin.to_der().as_bytes()));
+        assert!(check(&account, Holder::Account, &proof, "web").is_ok());
+    }
+}
+
+#[test]
+fn base64url_with_padding_is_refused() {
+    let (hardware, cert, account) = passkey();
+    let genuine = webauthn_proof(&hardware, &cert, &GOOD);
+    for field in ["authenticatorData", "clientDataJSON", "signature"] {
+        let mut padded = genuine.clone();
+        let text = padded["webauthn"][field].as_str().unwrap();
+        let missing = text.len().next_multiple_of(4) - text.len();
+        // A text of a whole number of groups has no padding to add: there, one `=` too many.
+        let text = format!("{text}{}", "=".repeat(missing.max(1)));
+        padded["webauthn"][field] = json!(text);
+        let refused = check(&account, Holder::Account, &padded, "web");
+        assert!(matches!(refused, Err(SignedError::Malformed(_))), "{field}");
+    }
 }
 
 #[test]
@@ -430,10 +505,16 @@ fn an_upper_case_signature_or_two_signatures_are_refused() {
     let (account, _) = addresses(&cert);
     let mut upper = raw_proof(&hardware, &cert);
     upper["signature"] = json!(upper["signature"].as_str().unwrap().to_uppercase());
+    let mut tpm_both = raw_proof(&hardware, &cert);
+    tpm_both["webauthn"] = webauthn_proof(&hardware, &cert, &GOOD)["webauthn"].clone();
     let (hardware, cert, passkey_account) = passkey();
     let mut both = webauthn_proof(&hardware, &cert, &GOOD);
     both["signature"] = raw_proof(&hardware, &cert)["signature"].clone();
-    for (address, bent) in [(account, upper), (passkey_account, both)] {
+    for (address, bent) in [
+        (account.clone(), upper),
+        (account, tpm_both),
+        (passkey_account, both),
+    ] {
         assert!(matches!(
             check(&address, Holder::Account, &bent, "web"),
             Err(SignedError::Malformed(_))

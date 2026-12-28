@@ -356,11 +356,20 @@ pub(crate) mod tests {
         kind: &str,
         rp_id: Option<&str>,
     ) -> (p256::ecdsa::SigningKey, Value) {
+        certificate_on(NETWORK, purposes, kind, rp_id)
+    }
+
+    pub(crate) fn certificate_on(
+        network: u8,
+        purposes: Option<&[&str]>,
+        kind: &str,
+        rp_id: Option<&str>,
+    ) -> (p256::ecdsa::SigningKey, Value) {
         let hardware = p256::ecdsa::SigningKey::from_slice(&[5; 32]).unwrap();
         let point = hardware.verifying_key().to_sec1_point(true);
         let delegate_key: [u8; 33] = point.as_bytes().try_into().unwrap();
         let spec = Issue {
-            network: NETWORK,
+            network,
             delegate_key: &delegate_key,
             kind,
             rp_id,
@@ -527,6 +536,46 @@ pub(crate) mod tests {
                 "{who}"
             );
         }
+    }
+
+    /// Each change is well signed, so only the rule about the form can refuse it.
+    #[test]
+    fn a_missing_field_or_a_date_before_1970_is_refused() {
+        let (_, cert) = person();
+        for field in [
+            "v",
+            "network",
+            "account",
+            "identity",
+            "delegate",
+            "kind",
+            "subject",
+            "label",
+            "device",
+            "createdAt",
+        ] {
+            let mut bent = cert.clone();
+            bent.as_object_mut().unwrap().remove(field);
+            let refused = Delegation::verify(&signed_again(bent));
+            assert!(matches!(refused, Err(SignedError::Malformed(_))), "{field}");
+        }
+        let mut unsigned = cert.clone();
+        unsigned.as_object_mut().unwrap().remove("signatures");
+        let refused = Delegation::verify(&unsigned);
+        assert!(matches!(refused, Err(SignedError::Malformed(_))));
+        let mut early = cert;
+        early["createdAt"] = json!(-1);
+        let refused = Delegation::verify(&signed_again(early));
+        assert!(matches!(refused, Err(SignedError::Malformed(_))));
+    }
+
+    #[test]
+    fn the_attestation_is_returned_as_it_came() {
+        let (_, mut cert) = person();
+        assert_eq!(Delegation::verify(&cert).unwrap().attestation, None);
+        cert["attestation"] = json!("from the TPM");
+        let d = Delegation::verify(&signed_again(cert)).unwrap();
+        assert_eq!(d.attestation.as_deref(), Some("from the TPM"));
     }
 
     /// Serde reads a list as an object, and an object with one key as a name: neither is the format.

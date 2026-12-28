@@ -74,9 +74,9 @@ El JSON canónico es el texto JSON sin espacios ni saltos de línea, en UTF-8, d
   signo menos, como `-0` o `-0.0`, también se rechaza.
 
 Algunos lectores de JSON no conservan cómo estaba escrito un número: `JSON.parse` convierte `1.0` en `1`, y
-`serde_json` con su opción `arbitrary_precision` convierte `-0` en `0`. Un programa que los use acepta el
-fichero, y la huella es la de `1` o la de `0`. Esa conversión no permite a nadie cambiar lo
-firmado: el programa usa el mismo número con el que calcula la huella.
+`serde_json`, antes de la versión 1.0.152 y con su opción `arbitrary_precision`, convierte `-0` en `0`. Un
+programa que los use acepta el fichero, y la huella es la de `1` o la de `0`. Esa conversión no permite a
+nadie cambiar lo firmado: el programa usa el mismo número con el que calcula la huella.
 
 Si un objeto del fichero repite una clave, cuenta la última, como en `JSON.parse`.
 

@@ -12,8 +12,7 @@ use serde_json::Value;
 /// `value` as canonical JSON, or `None` when it holds a number that is not an integer from
 /// -(2^53 - 1) to 2^53 - 1. A float has more than one spelling, and JavaScript rounds the integers
 /// beyond those, so neither has a place in signed bytes. A zero with a minus sign has none either:
-/// `serde_json` may read `-1e-400` and `-0` as the same number. The one exception is not visible from
-/// here: with `serde_json/arbitrary_precision`, a `-0` in a text arrives as `0`, and is written so.
+/// `serde_json` may read `-1e-400` and `-0` as the same number.
 #[must_use]
 pub fn canonical_json(value: &Value) -> Option<String> {
     let mut out = String::new();
@@ -91,6 +90,8 @@ mod tests {
     fn strings_are_escaped_like_json_stringify() {
         let v = json!({"k": "a\"b\\c\n\u{1}ñ"});
         assert_eq!(canonical_json(&v).unwrap(), "{\"k\":\"a\\\"b\\\\c\\n\\u0001ñ\"}");
+        let v = json!({"a\"b\n": 1});
+        assert_eq!(canonical_json(&v).unwrap(), "{\"a\\\"b\\n\":1}");
     }
 
     #[test]
@@ -115,6 +116,7 @@ mod tests {
             "0.0",
             "1e2",
             "1.0",
+            "-0",
             "-0.0",
             "-0e5",
             "-1e-400",
@@ -122,9 +124,6 @@ mod tests {
         ] {
             assert_eq!(of(bad), None, "{bad}");
         }
-        // With `arbitrary_precision`, serde_json itself reads `-0` as `0`, and there is no sign to see.
-        let kept = serde_json::from_str::<Value>("-0").unwrap() != json!(0);
-        assert_eq!(of("-0").as_deref(), if kept { None } else { Some("0") });
         // Too large for a float: without `arbitrary_precision`, serde_json does not even read it.
         if let Ok(huge) = serde_json::from_str("1e999") {
             assert_eq!(canonical_json(&huge), None);

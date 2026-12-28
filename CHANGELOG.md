@@ -29,8 +29,9 @@ minor versions may contain breaking changes.
 - `radixdlt-gate` (`seal`) moves to `x25519-dalek` 3 (`curve25519-dalek` 5). An answer sealed
   with the previous version still opens (known-answer test).
 
-- `radixdlt-rola`: a delegation with an integer beyond ±(2^53 - 1), which JavaScript would round, is
-  refused, also when some other crate switches on `serde_json/arbitrary_precision`.
+- `radixdlt-rola`: a delegation with an integer beyond ±(2^53 - 1), which JavaScript would round, or with
+  `-0`, is refused, also when some other crate switches on `serde_json/arbitrary_precision`. For `-0`, the
+  SDK now requires `serde_json` 1.0.152 or later.
 - `radixdlt-rola`: delegated proofs are read strictly. These are now refused: upper-case hex, `null` in
   `rpId`, `purposes` or `attestation`, a list where the certificate has an object, an object where `kind`
   or `subject` has a text, a delegated key that does not start with `02` or `03`, an `authenticatorData`
