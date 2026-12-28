@@ -463,6 +463,25 @@ fn base64url_with_padding_is_refused() {
     }
 }
 
+/// The 37 bytes take 50 characters, so the last one has four leftover bits: `B` is `A` with one set.
+#[test]
+fn base64url_with_a_leftover_bit_set_is_refused() {
+    let (hardware, cert, account) = passkey();
+    let mut proof = webauthn_proof(
+        &hardware,
+        &cert,
+        &Assertion {
+            counter: &[0; 4],
+            ..GOOD
+        },
+    );
+    let text = proof["webauthn"]["authenticatorData"].as_str().unwrap();
+    let bent = format!("{}B", text.strip_suffix('A').unwrap());
+    proof["webauthn"]["authenticatorData"] = json!(bent);
+    let refused = check(&account, Holder::Account, &proof, "web");
+    assert!(matches!(refused, Err(SignedError::Malformed(_))));
+}
+
 #[test]
 fn a_signature_of_the_wrong_kind_is_refused() {
     let (hardware, cert, account) = passkey();

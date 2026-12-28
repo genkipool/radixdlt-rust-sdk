@@ -144,7 +144,8 @@ refused.
 | `tpm`, `secure-enclave` | `r ‖ s`, 64 bytes in hex. `s` must be low, at most half the order of the curve | The ROLA message |
 | `webauthn` | DER. A high `s` is accepted too | `authenticatorData ‖ SHA-256(clientDataJSON)` |
 
-The three base64url values are written **without padding** (no `=` at the end).
+The three base64url values are written **without padding** (no `=` at the end). The last character may
+have leftover bits, which belong to no byte: those bits must be zero, or the value is refused.
 
 The ROLA message is the 32 bytes of the [ROLA specification](SPEC.md):
 `blake2b_256("R" ‖ challenge ‖ len(dApp) ‖ dApp ‖ origin)`.
@@ -178,9 +179,8 @@ accepted if all of this is true:
    `approve`: those two are only for people;
 5. the P-256 signature is correct ([section 3](#3-the-delegated-proof)).
 
-`purpose` says what the signature opens. Each verifier chooses its own names for
-`purpose`, except `web` and `approve`.
-PamAuthority, the access control system for which this format was made, uses these:
+`purpose` says what the signature opens. Each verifier chooses its own names for `purpose`, except `web`
+and `approve`. PamAuthority, the access control system for which this format was made, uses these:
 
 | `purpose` | What it opens |
 |---|---|

@@ -415,6 +415,7 @@ pub(crate) mod tests {
             ("createdAt", json!(1)),
             ("network", json!(1)),
             ("kind", json!("secure-enclave")),
+            ("attestation", json!("x")),
         ] {
             let mut bent = cert.clone();
             bent[field] = other;

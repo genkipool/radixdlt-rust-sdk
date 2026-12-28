@@ -145,7 +145,8 @@ vez se rechaza.
 | `tpm`, `secure-enclave` | `r ‖ s`, 64 bytes en hexadecimal. `s` tiene que ser baja: como máximo, la mitad del orden de la curva | El mensaje ROLA |
 | `webauthn` | DER. También se acepta una `s` alta | `authenticatorData ‖ SHA-256(clientDataJSON)` |
 
-Los tres valores en base64url se escriben **sin relleno** (sin `=` al final).
+Los tres valores en base64url se escriben **sin relleno** (sin `=` al final). En el último carácter pueden
+sobrar bits, que no son de ningún byte: esos bits tienen que ser cero o el valor se rechaza.
 
 El mensaje ROLA son los 32 bytes de la [especificación de ROLA](SPEC.es.md):
 `blake2b_256("R" ‖ desafío ‖ len(dApp) ‖ dApp ‖ origen)`.
@@ -180,8 +181,7 @@ delegada se acepta si se cumple todo esto:
 5. la firma P-256 es correcta ([apartado 3](#3-la-prueba-delegada)).
 
 `purpose` dice qué abre la firma. Cada verificador elige los nombres que usa en `purpose`, salvo `web` y
-`approve`.
-PamAuthority, el sistema de control de accesos para el que se hizo este formato, usa estos:
+`approve`. PamAuthority, el sistema de control de accesos para el que se hizo este formato, usa estos:
 
 | `purpose` | Qué abre |
 |---|---|
