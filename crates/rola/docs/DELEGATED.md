@@ -72,7 +72,7 @@ An *agent* is a program that signs without a person taking part.
 | `purposes` | What the agent may sign for ([section 4](#4-verification-verify_signed)). Only with `"agent"`, and then it is required |
 | `label` | The name of the person or of the agent, for example their user name in the operating system |
 | `device` | The name of the device |
-| `createdAt` | When it was created, in Unix seconds |
+| `createdAt` | When it was created, in Unix seconds: an integer, `0` or greater |
 | `attestation` | Optional: what the hardware states about the key, as text. `verify_signed` does not check it |
 | `signatures` | One signature by the account key and one by the identity key. `publicKey` (32 bytes) and `signature` (64 bytes) are Ed25519, in hex |
 
@@ -87,7 +87,8 @@ digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canonical(certificate w
 
 `canonical` is the JSON text, in UTF-8, with the keys of every object, at any depth, sorted by UTF-16 code
 units (the default `sort()` of JavaScript), without spaces, and with strings escaped as `JSON.stringify`
-does it. Numbers are integers from -(2^53 - 1) to 2^53 - 1; any other number makes the certificate invalid.
+does it. Numbers are integers from -(2^53 - 1) to 2^53 - 1, written without a point or an exponent; any other
+number makes the certificate invalid.
 
 **A certificate is valid if all of this is true:**
 
@@ -103,8 +104,8 @@ The address of a public key is the bech32m encoding of 30 bytes: a type byte (`0
 for an identity) and the last 29 bytes of the Blake2b-256 of the public key. The prefix is `account_rdx` or
 `identity_rdx` on Mainnet, and `account_tdx_2_` or `identity_tdx_2_` on Stokenet.
 
-The text before the JSON keeps a certificate from being mistaken for a ROLA message: what is hashed for a
-ROLA message starts with the byte `R`.
+The text `pamauthority-delegation/v1`, which goes before the JSON in the signed bytes, keeps a certificate
+from being mistaken for a ROLA message: what is hashed for a ROLA message starts with the byte `R`.
 
 **A certificate does not expire.** To cancel it, stop accepting its two addresses: take them off the
 verifier's list of allowed addresses or, if access depends on an on-ledger badge, burn that badge.
@@ -149,14 +150,15 @@ The ROLA message is the 32 bytes of the [ROLA specification](SPEC.md):
 
 **With WebAuthn**, the verifier also requires:
 
-- the first 32 bytes of `authenticatorData` are `SHA-256(rpId)`;
+- `authenticatorData` has at least 37 bytes, and the first 32 are `SHA-256(rpId)`;
 - the flags are the next byte, number 33. **UP** (`0x01`) and **UV** (`0x04`) must be set: the person was
   there and gave fingerprint or PIN;
 - in `clientDataJSON`, `type` is `"webauthn.get"`, `challenge` is the ROLA message in base64url without
   padding, `origin` is the origin of the request, and `crossOrigin` is not `true`.
 
-If the flag `BE` (`0x08`) is set (the passkey can be copied to other devices), the signature is accepted and
-`verify_signed` says so in `backup_eligible`: each company decides if that is good enough.
+If the flag `BE` (`0x08`) is set, the passkey can be copied to other devices. The signature is still
+accepted, and `verify_signed` returns `backup_eligible` as `true`: the program that calls `verify_signed`
+decides whether to admit passkeys that can be copied.
 
 ## 4. Verification: `verify_signed`
 

@@ -21,8 +21,8 @@ use crate::signed::SignedError;
 /// for a ROLA message (those start with the byte `R`) nor for anything else that is signed.
 const DOMAIN: &[u8] = b"pamauthority-delegation/v1\n";
 
-/// What a person may never do when signing as an agent, whatever its certificate lists:
-/// open the web panel and approve somebody else's request are for people.
+/// What an agent may never sign for, whatever its certificate lists: opening the web panel and
+/// approving somebody else's request are for people.
 const PEOPLE_ONLY: [&str; 2] = ["web", "approve"];
 
 /// Where the delegated P-256 key lives.
@@ -100,6 +100,19 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(field: D) -> Result<O
     T::deserialize(field).map(Some)
 }
 
+/// Whether the inner objects are objects, and the two names are texts. Serde would also read a list
+/// (`["p256", key]`) as an object and `{"tpm": null}` as a name. If `signatures` is a list, it has no
+/// `account`.
+fn objects_and_texts(certificate: &Value) -> bool {
+    let is = |path: &str, kind: fn(&Value) -> bool| certificate.pointer(path).is_some_and(kind);
+    ["/delegate", "/signatures/account", "/signatures/identity"]
+        .iter()
+        .all(|path| is(path, Value::is_object))
+        && ["/kind", "/subject"]
+            .iter()
+            .all(|path| is(path, Value::is_string))
+}
+
 /// A delegation certificate whose two signatures have been checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Delegation {
@@ -137,6 +150,11 @@ impl Delegation {
     /// [`SignedError::RootSignature`] when either signature does not verify or either key
     /// does not derive to the address it signs for.
     pub fn verify(value: &Value) -> Result<Delegation, SignedError> {
+        if !objects_and_texts(value) {
+            return Err(SignedError::Malformed(
+                "delegation: delegate and signatures are objects, kind and subject are texts".into(),
+            ));
+        }
         let wire: Wire = serde_json::from_value(value.clone())
             .map_err(|e| SignedError::Malformed(format!("delegation: {e}")))?;
         if wire.v != 1 || wire.delegate.alg != "p256" {
@@ -308,8 +326,10 @@ fn check_root(
     network: u8,
     derive: fn(&str, u8) -> Result<String, radixdlt_address::AddressError>,
 ) -> Result<(), SignedError> {
-    let key: [u8; 32] = lower_hex(&root.public_key).ok_or(SignedError::RootSignature)?;
-    let signature: [u8; 64] = lower_hex(&root.signature).ok_or(SignedError::RootSignature)?;
+    let not_hex =
+        || SignedError::Malformed("delegation: signatures need 32 and 64 bytes of lower-case hex".into());
+    let key: [u8; 32] = lower_hex(&root.public_key).ok_or_else(not_hex)?;
+    let signature: [u8; 64] = lower_hex(&root.signature).ok_or_else(not_hex)?;
     VerifyingKey::from_bytes(&key)
         .map_err(|_| SignedError::RootSignature)?
         .verify_strict(digest, &Signature::from_bytes(&signature))
@@ -471,11 +491,43 @@ pub(crate) mod tests {
             let mut bent = cert.clone();
             let upper = bent["signatures"][who][field].as_str().unwrap().to_uppercase();
             bent["signatures"][who][field] = json!(upper);
-            assert_eq!(
-                Delegation::verify(&bent),
-                Err(SignedError::RootSignature),
+            assert!(
+                matches!(Delegation::verify(&bent), Err(SignedError::Malformed(_))),
                 "{who}"
             );
+        }
+    }
+
+    /// Serde reads a list as an object, and an object with one key as a name: neither is the format.
+    #[test]
+    fn a_list_for_an_object_or_an_object_for_a_name_is_refused() {
+        let (_, cert) = person();
+        for path in [
+            "/delegate",
+            "/signatures",
+            "/signatures/account",
+            "/signatures/identity",
+        ] {
+            let mut bent = cert.clone();
+            let part = bent.pointer_mut(path).unwrap();
+            // In the order in which the fields are declared, which is how serde reads a list.
+            let names: &[&str] = match path {
+                "/delegate" => &["alg", "key"],
+                "/signatures" => &["account", "identity"],
+                _ => &["publicKey", "signature"],
+            };
+            *part = names.iter().map(|name| part[name].clone()).collect();
+            if path == "/delegate" {
+                bent = signed_again(bent);
+            }
+            let refused = Delegation::verify(&bent);
+            assert!(matches!(refused, Err(SignedError::Malformed(_))), "{path}");
+        }
+        for (field, name) in [("kind", "tpm"), ("subject", "person")] {
+            let mut bent = cert.clone();
+            bent[field] = json!({ name: null });
+            let refused = Delegation::verify(&signed_again(bent));
+            assert!(matches!(refused, Err(SignedError::Malformed(_))), "{field}");
         }
     }
 

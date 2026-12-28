@@ -72,7 +72,7 @@ Un *agente* es un programa que firma sin que intervenga una persona.
 | `purposes` | Para qué puede firmar el agente ([apartado 4](#4-verificación-verify_signed)). Solo con `"agent"`, y entonces es obligatorio |
 | `label` | El nombre de la persona o del agente, por ejemplo el de su usuario en el sistema operativo |
 | `device` | El nombre del equipo |
-| `createdAt` | Cuándo se creó, en segundos Unix |
+| `createdAt` | Cuándo se creó, en segundos Unix: un entero, `0` o mayor |
 | `attestation` | Opcional: lo que el hardware declara sobre la clave, como texto. `verify_signed` no lo comprueba |
 | `signatures` | Una firma de la clave de cuenta y otra de la de identidad. `publicKey` (32 bytes) y `signature` (64 bytes) son Ed25519, en hexadecimal |
 
@@ -87,8 +87,8 @@ digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canónico(certificado s
 
 `canónico` es el texto JSON, en UTF-8, con las claves de cada objeto, a cualquier profundidad, ordenadas por
 unidades UTF-16 (el `sort()` de JavaScript), sin espacios y con los textos escapados como lo hace
-`JSON.stringify`. Los números son enteros de -(2^53 - 1) a 2^53 - 1; cualquier otro número hace que el
-certificado no valga.
+`JSON.stringify`. Los números son enteros de -(2^53 - 1) a 2^53 - 1, escritos sin punto ni exponente;
+cualquier otro número hace que el certificado no valga.
 
 **Un certificado vale si se cumple todo esto:**
 
@@ -104,8 +104,8 @@ La dirección de una clave pública es la codificación bech32m de 30 bytes: un 
 cuenta, `0x52` para una identidad) y los 29 últimos bytes del Blake2b-256 de la clave pública. El prefijo es
 `account_rdx` o `identity_rdx` en Mainnet, y `account_tdx_2_` o `identity_tdx_2_` en Stokenet.
 
-El texto que va antes del JSON impide confundir un certificado con un mensaje ROLA: los datos de los que
-se calcula un mensaje ROLA empiezan por el byte `R`.
+El texto `pamauthority-delegation/v1`, que va antes del JSON en los bytes firmados, impide confundir un
+certificado con un mensaje ROLA: los datos de los que se calcula un mensaje ROLA empiezan por el byte `R`.
 
 **Un certificado no caduca.** Para anularlo, deja de aceptar sus dos direcciones: quítalas de la lista de
 direcciones permitidas del verificador o, si el acceso depende de una insignia del ledger, quema esa
@@ -151,14 +151,15 @@ El mensaje ROLA son los 32 bytes de la [especificación de ROLA](SPEC.es.md):
 
 **Con WebAuthn**, el verificador exige además:
 
-- los primeros 32 bytes de `authenticatorData` son `SHA-256(rpId)`;
+- `authenticatorData` tiene al menos 37 bytes, y los primeros 32 son `SHA-256(rpId)`;
 - las banderas son el byte siguiente, el número 33. **UP** (`0x01`) y **UV** (`0x04`) tienen que estar
   puestas: la persona estaba delante y puso la huella o el PIN;
 - en `clientDataJSON`, `type` es `"webauthn.get"`, `challenge` es el mensaje ROLA en base64url sin
   relleno, `origin` es el origen de la petición y `crossOrigin` no es `true`.
 
-Si la bandera `BE` (`0x08`) está puesta (la passkey se puede copiar a otros dispositivos), la firma se
-acepta y `verify_signed` lo indica en `backup_eligible`: cada empresa decide si le vale.
+Si la bandera `BE` (`0x08`) está puesta, la passkey se puede copiar a otros dispositivos. La firma se
+acepta igualmente, y `verify_signed` devuelve `backup_eligible` con el valor `true`: el programa que llama a
+`verify_signed` decide si admite passkeys que se pueden copiar.
 
 ## 4. Verificación: `verify_signed`
 

@@ -31,9 +31,10 @@ minor versions may contain breaking changes.
 
 - `radixdlt-rola`: a delegation with an integer beyond ±(2^53 - 1), which JavaScript would round, is
   refused, also when some other crate switches on `serde_json/arbitrary_precision`.
-- `radixdlt-rola`: delegated proofs have one spelling. These are now refused: upper-case hex, `null` in
-  `rpId`, `purposes` or `attestation`, a delegated key that does not start with `02` or `03`, and a proof
-  with both `signature` and `webauthn`. Wallet proofs are read as before.
+- `radixdlt-rola`: delegated proofs are read strictly. These are now refused: upper-case hex, `null` in
+  `rpId`, `purposes` or `attestation`, a list where the certificate has an object, an object where `kind`
+  or `subject` has a text, a delegated key that does not start with `02` or `03`, an `authenticatorData`
+  of fewer than 37 bytes, and a proof with both `signature` and `webauthn`. Wallet proofs are read as before.
 
 ### Added
 

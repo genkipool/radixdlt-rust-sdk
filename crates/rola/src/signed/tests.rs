@@ -233,6 +233,7 @@ struct Assertion {
     origin: &'static str,
     rp: &'static str,
     cross_origin: bool,
+    counter: &'static [u8],
 }
 
 const GOOD: Assertion = Assertion {
@@ -241,13 +242,14 @@ const GOOD: Assertion = Assertion {
     origin: ORIGIN,
     rp: RP,
     cross_origin: false,
+    counter: &[0, 0, 0, 1],
 };
 
 /// What a browser hands back for `navigator.credentials.get` with the ROLA message as challenge.
 fn webauthn_proof(hardware: &P256Secret, cert: &Value, a: &Assertion) -> Value {
     let mut authenticator_data = Sha256::digest(a.rp.as_bytes()).to_vec();
     authenticator_data.push(a.flags);
-    authenticator_data.extend_from_slice(&[0, 0, 0, 1]);
+    authenticator_data.extend_from_slice(a.counter);
     let client_data = json!({
         "type": a.kind,
         "challenge": URL_SAFE_NO_PAD.encode(rola_message()),
@@ -322,6 +324,19 @@ fn a_passkey_must_verify_the_person() {
             "flags {flags:#x}"
         );
     }
+}
+
+/// Well signed, but without the whole counter: no authenticator makes one so short.
+#[test]
+fn authenticator_data_shorter_than_37_bytes_is_refused() {
+    let (hardware, cert, account) = passkey();
+    let short = Assertion {
+        counter: &[0, 0, 0],
+        ..GOOD
+    };
+    let proof = webauthn_proof(&hardware, &cert, &short);
+    let refused = check(&account, Holder::Account, &proof, "web");
+    assert!(matches!(refused, Err(SignedError::Malformed(_))));
 }
 
 #[test]

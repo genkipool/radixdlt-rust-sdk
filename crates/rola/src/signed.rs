@@ -329,13 +329,14 @@ fn webauthn_verifies(
     else {
         return Err(SignedError::DelegateSignature);
     };
-    let (rp_hash, rest) = authenticator_data
-        .split_at_checked(32)
-        .ok_or_else(|| SignedError::Malformed("webauthn: authenticator data".into()))?;
-    let flags = *rest
-        .first()
-        .ok_or_else(|| SignedError::Malformed("webauthn: authenticator data".into()))?;
-    if rp_hash != Sha256::digest(rp_id.as_bytes()).as_slice() {
+    // The hash of the relying party (32 bytes), the flags (1) and the counter (4) are always there.
+    let Some((&[ref rp_hash @ .., flags, _, _, _, _], _)) = authenticator_data.split_first_chunk::<37>()
+    else {
+        return Err(SignedError::Malformed(
+            "webauthn: authenticator data is shorter than 37 bytes".into(),
+        ));
+    };
+    if rp_hash.as_slice() != Sha256::digest(rp_id.as_bytes()).as_slice() {
         return Err(SignedError::DelegateSignature);
     }
     // Both flags, each on its own: present (a touch) AND verified (fingerprint or PIN).
