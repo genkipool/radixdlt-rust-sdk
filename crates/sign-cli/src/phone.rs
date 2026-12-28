@@ -1,4 +1,6 @@
 //! The phone: pairing its Radix Wallet, and asking it to sign.
+//!
+//! The errors here may have text that the phone sent: escape them before printing them.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -65,7 +67,7 @@ pub async fn pair(
             PAIRING,
         )
         .await
-        .map_err(|e| printable(&e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
@@ -93,7 +95,7 @@ pub async fn unpair(
         .with_state(state_path)
         .remove_link(&link.wallet_public_key, wait)
         .await
-        .map_err(|e| printable(&e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     if removal == Removal::Told {
         return Ok(true);
     }
@@ -129,7 +131,7 @@ pub async fn sign(
     let answer = wallet
         .request_unauthorized(&link, Some(&wanted), None, &context, SIGNING)
         .await
-        .map_err(|e| printable(&e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     let signature = signature_of(&answer, trust)?;
     let signed = SignedStatement::new(statement, vec![signature]).map_err(|e| e.to_string())?;
     match signed.explain(trust).first() {
@@ -140,13 +142,12 @@ pub async fn sign(
 }
 
 fn signature_of(answer: &Value, trust: &Trust) -> Result<Signature, String> {
-    let proofs = extract_proofs(answer).map_err(|e| printable(&e.to_string()))?;
+    let proofs = extract_proofs(answer).map_err(|e| e.to_string())?;
     let (account, proof) = proofs.into_iter().next().ok_or_else(no_proof)?;
     let ed25519 = proof.get("curve").and_then(Value::as_str) == Some("curve25519");
     let signed = serde_json::json!({
         "account": account, "dapp": trust.dapp, "origin": trust.origin, "proof": proof,
     });
-    let account = printable(&account);
     Signature::from_value(&signed).ok_or_else(|| {
         if ed25519 {
             return no_proof();
@@ -159,18 +160,6 @@ fn signature_of(answer: &Value, trust: &Trust) -> Result<Signature, String> {
             format!("{account}: solo pueden firmar las cuentas con clave Ed25519, no las de la red Olympia")
         )
     })
-}
-
-/// `text` with what would give orders to the terminal escaped: some of it comes from the phone.
-fn printable(text: &str) -> String {
-    let mut safe = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '"' | '\'' | '\\' => safe.push(c),
-            _ => safe.extend(c.escape_debug()),
-        }
-    }
-    safe
 }
 
 fn no_proof() -> String {
@@ -250,14 +239,18 @@ fn new_state(path: &Path) -> Result<LinkState, String> {
             .create(folder)
             .map_err(|e| format!("{}: {e}", folder.display()))?;
     }
-    // The folder may have been there before, open to others: the file is never readable by them.
+    create_private(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    save(path, &state)?;
+    Ok(state)
+}
+
+/// Creates `path`, empty, for its owner only: its folder may have been there before, open to others.
+fn create_private(path: &Path) -> std::io::Result<()> {
     let mut file = std::fs::OpenOptions::new();
     file.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
-    file.open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    save(path, &state)?;
-    Ok(state)
+    file.open(path).map(|_| ())
 }
 
 fn load(path: &Path) -> Result<LinkState, String> {
@@ -285,12 +278,17 @@ mod tests {
         assert_ne!(key("a.json"), key("b.json"));
     }
 
+    #[cfg(unix)]
     #[test]
-    fn what_the_phone_says_gives_no_orders_to_the_terminal() {
-        assert_eq!(printable("no\u{1b}[2J\u{202e}\n"), "no\\u{1b}[2J\\u{202e}\\n");
+    fn the_file_of_the_keys_is_never_open_to_others() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.json");
+        create_private(&path).unwrap();
         assert_eq!(
-            printable("la wallet no se conectó: \"it's\""),
-            "la wallet no se conectó: \"it's\""
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
         );
+        create_private(&path).unwrap_err();
     }
 }

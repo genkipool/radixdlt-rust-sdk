@@ -168,26 +168,23 @@ async fn nothing_is_written_when_a_file_changes_while_the_phone_is_asked() {
 }
 
 #[tokio::test]
-async fn what_the_phone_sends_cannot_give_orders_to_the_terminal() {
+async fn an_account_of_olympia_is_told_apart_from_a_proof_cut_short() {
     let setup = Setup::new().await;
     let trust = setup.trust(&setup.phone.account_address());
-    let message: Handler = Arc::new(|_: &SimWallet, request| {
-        Reply::Now(
-            json!({ "discriminator": "failure", "interactionId": request["interactionId"], "error": "x", "message": "\u{1b}[2J" }),
-        )
-    });
-    let account: Handler = Arc::new(|wallet: &SimWallet, request| {
-        let mut answer = wallet.rola_answer(request);
-        let proof = &mut answer["items"]["oneTimeAccounts"]["proofs"][0];
-        proof["accountAddress"] = json!("\u{1b}[2J");
-        proof["proof"]["curve"] = json!("secp256k1");
-        Reply::Now(answer)
-    });
-    for hostile in [message, account] {
-        let refused = setup.sign(&trust, hostile).await.unwrap_err();
-        assert!(refused.contains("\\u{1b}[2J"), "{refused}");
-        assert!(!refused.contains('\u{1b}'), "{refused}");
-    }
+    let answers = |change: fn(&mut serde_json::Value)| -> Handler {
+        Arc::new(move |wallet: &SimWallet, request| {
+            let mut answer = wallet.rola_answer(request);
+            change(&mut answer["items"]["oneTimeAccounts"]["proofs"][0]["proof"]);
+            Reply::Now(answer)
+        })
+    };
+    let olympia = answers(|proof| proof["curve"] = json!("secp256k1"));
+    let refused = setup.sign(&trust, olympia).await.unwrap_err();
+    assert!(refused.contains(&setup.phone.account_address()), "{refused}");
+    assert!(refused.contains("Olympia"), "{refused}");
+    let cut_short = answers(|proof| proof["signature"] = json!(null));
+    let refused = setup.sign(&trust, cut_short).await.unwrap_err();
+    assert!(!refused.contains("Olympia"), "{refused}");
 }
 
 #[tokio::test]

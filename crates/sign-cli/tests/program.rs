@@ -76,7 +76,8 @@ fn verify_ends_with_an_error_unless_everything_matches() {
     assert!(verify("--product example --release 1.2.3").0);
     let (ok, text) = verify("--product example --release 1.2.4");
     assert!(!ok && text.contains("this is version 1.2.3"), "{text}");
-    assert!(!verify("--purpose release --release 1.2.4").0);
+    assert!(!verify("--purpose release --release 1.2.3").0);
+    assert!(!verify("--release 1.2.3").0);
     assert!(!verify("--product another").0);
     assert!(!verify("--purpose document").0);
     assert!(!run(folder.path(), "verify --trust trust.json").0);
@@ -134,6 +135,7 @@ fn signing_says_what_is_wrong_before_asking_the_phone() {
     };
     assert!(release("Example", &"ab".repeat(20)).contains("«Example»"));
     assert!(release("example", "abc1234").contains("«abc1234»"));
+    assert!(release("example", &"AB".repeat(20)).contains("is not a full git commit"));
     assert!(sign("files --purpose release --replace").contains("radix-sign release"));
     assert!(sign("files --purpose document").contains("--replace"));
     assert!(sign("files --purpose document --replace").contains("radix-sign pair"));
@@ -146,6 +148,8 @@ fn signing_says_what_is_wrong_before_asking_the_phone() {
     let ask = "files --purpose document --replace";
     assert!(sign(ask).contains("mine, other"));
     assert!(sign(&format!("{ask} --phone nobody")).contains("«nobody»"));
+    let escaped = sign(&format!("{ask} --phone \u{1b}[2J"));
+    assert!(escaped.contains("«\\u{1b}[2J»"), "{escaped}");
     std::fs::write(&kept, "{").unwrap();
     assert!(sign(ask).contains("delete it"));
 }

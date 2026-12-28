@@ -81,12 +81,7 @@ enum Command {
         #[arg(long, group = "expected")]
         product: Option<String>,
         /// The version it must be, such as `1.2.3`. Without it, any version is accepted
-        #[arg(
-            long = "release",
-            value_name = "VERSION",
-            requires = "product",
-            conflicts_with = "purpose"
-        )]
+        #[arg(long = "release", value_name = "VERSION", conflicts_with = "purpose")]
         version: Option<String>,
         /// The accounts whose signature counts
         #[arg(long, value_name = "FILE", long_help = TRUST_HELP)]
@@ -201,7 +196,8 @@ fn read_version(text: &str) -> Result<Version, String> {
     })
 }
 
-/// Runs `work` with a connector until it ends or the person stops it.
+/// Runs `work` with a connector until it ends or the person stops it. Its error can be printed: the
+/// text that came from the phone is escaped.
 fn with_wallet<T>(
     state: &Path,
     work: impl AsyncFnOnce(&WalletConnector) -> Result<T, String>,
@@ -218,7 +214,20 @@ fn with_wallet<T>(
         }
         let done = wallet.run_until_stopped(work(&wallet)).await;
         done.unwrap_or_else(|| Err(tr!(Lang::detect(), "stopped", "detenido").to_string()))
+            .map_err(|why| printable(&why))
     })
+}
+
+/// `text` with what would give orders to the terminal escaped.
+fn printable(text: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '"' | '\'' | '\\' => safe.push(c),
+            _ => safe.extend(c.escape_debug()),
+        }
+    }
+    safe
 }
 
 fn pair(name: &str) -> Result<(), String> {
@@ -343,5 +352,19 @@ fn print_statement(statement: &Statement) {
     }
     for file in statement.files() {
         println!("  {}  {}", file.sha256, file.name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_printed_gives_no_orders_to_the_terminal() {
+        assert_eq!(printable("no\u{1b}[2J\u{202e}\n"), "no\\u{1b}[2J\\u{202e}\\n");
+        assert_eq!(
+            printable("la wallet no se conectó: \"it's\""),
+            "la wallet no se conectó: \"it's\""
+        );
     }
 }
