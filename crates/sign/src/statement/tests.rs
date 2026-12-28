@@ -138,6 +138,12 @@ fn names_that_could_leave_the_folder_are_refused() {
         "a/b.c",
         "radixd_0.4.0-x86_64.tar.gz",
         "año 1.pdf",
+        "данные-数据.txt",
+        "console.txt",
+        "com10",
+        "com",
+        "lpt.d",
+        "null",
         &"x".repeat(MAX_NAME),
     ] {
         assert!(file_name_holds(good), "{good}");
@@ -154,6 +160,27 @@ fn names_that_could_leave_the_folder_are_refused() {
         "C:a",
         "a\\b",
         "a\nb",
+        "a\u{85}b",
+        "a\u{2028}b",
+        "invoice\u{202e}fdp.exe",
+        "a\u{200b}",
+        "\u{feff}a",
+        "a.",
+        "a ",
+        "a./b",
+        "a?",
+        "a*",
+        "a|b",
+        "a<b",
+        "a>b",
+        "a\"b",
+        "NUL",
+        "con.txt",
+        "a/Aux/b",
+        "com1.tar.gz",
+        "nul .txt",
+        "LPT\u{b9}",
+        "conin$",
         &"x".repeat(MAX_NAME + 1),
     ] {
         assert!(!file_name_holds(bad), "{bad:?}");
@@ -193,4 +220,26 @@ fn a_file_is_checked_by_name_and_content() {
     let error = signed.check("a.txt", Broken).unwrap_err();
     assert!(matches!(&error, FileError::Read(e) if e.to_string() == "no disk"));
     assert!(std::error::Error::source(&error).is_some());
+}
+
+/// What is refused has not been checked by anybody: its text cannot give orders to a terminal or
+/// fill the screen.
+#[test]
+fn an_error_never_repeats_hostile_text_as_it_came() {
+    let hostile = format!("\u{1b}[2J\nok\u{202e}{}", "x".repeat(5_000_000));
+    for error in [
+        StatementError::Purpose(hostile.clone()).to_string(),
+        StatementError::FileName(hostile.clone()).to_string(),
+        StatementError::FileHash(hostile.clone()).to_string(),
+        StatementError::FileOrder(hostile.clone()).to_string(),
+        FileError::NotListed(hostile.clone()).to_string(),
+        FileError::Different(hostile).to_string(),
+    ] {
+        assert!(error.contains("[2J"), "{}", error.len());
+        assert!(!error.contains(['\u{1b}', '\n', '\u{202e}']));
+        assert!(error.len() < 1000, "{}", error.len());
+    }
+    assert!(StatementError::FileName("año 1?".into())
+        .to_string()
+        .contains("«año 1?»"));
 }

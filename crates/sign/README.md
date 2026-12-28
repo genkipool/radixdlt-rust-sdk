@@ -24,7 +24,7 @@ let statement = Statement::new("document", vec![contract], Default::default())?;
 
 Ask the wallet for an account proof with `statement.digest()` as the challenge, for example with
 [`radixdlt-connect-auto`](../connect-auto). Put each account's answer in a `Signature`, and save
-`SignedStatement::to_value()` as a JSON file beside the signed files.
+`SignedStatement::new(statement, signatures)?.to_value()` as a JSON file beside the signed files.
 
 ## Check
 
@@ -33,7 +33,7 @@ use radixdlt_sign::SignedStatement;
 
 let signed = SignedStatement::from_value(&json)?;
 signed.verify("document", &[trust])?;                  // signed by accounts you trust, for this
-signed.statement.check("contract.pdf", file)?;         // and this is the file they signed
+signed.statement().check("contract.pdf", file)?;       // and this is the file they signed
 ```
 
 Make both checks: `verify` does not look at the files, and `check` does not look at who signed.

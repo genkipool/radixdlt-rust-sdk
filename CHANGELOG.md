@@ -29,6 +29,10 @@ minor versions may contain breaking changes.
 - `radixdlt-gate` (`seal`) moves to `x25519-dalek` 3 (`curve25519-dalek` 5). An answer sealed
   with the previous version still opens (known-answer test).
 
+- `radixdlt-rola`: a delegation with an integer beyond ±(2^53 - 1), which JavaScript would round, is
+  refused, and `-0` counts as `0`. The answer no longer depends on whether some other crate switches
+  on `serde_json/arbitrary_precision`.
+
 ### Added
 
 - **`radixdlt-sign`**, a new crate: files signed with a Radix Wallet, without a transaction, and

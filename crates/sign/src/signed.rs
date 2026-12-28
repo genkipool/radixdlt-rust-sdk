@@ -139,20 +139,44 @@ impl From<StatementError> for Refusal {
 /// A statement and the signatures collected for it: the JSON file that travels with the files.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SignedStatement {
-    /// What is signed.
-    pub statement: Statement,
-    /// The signatures, not checked yet.
-    pub signatures: Vec<Signature>,
+    statement: Statement,
+    signatures: Vec<Signature>,
 }
 
 impl SignedStatement {
+    /// `statement` with the signatures collected for it, which are not checked here.
+    ///
+    /// # Errors
+    /// [`StatementError::SignatureCount`] for more than [`MAX_SIGNATURES`]: nobody could read it.
+    pub fn new(statement: Statement, signatures: Vec<Signature>) -> Result<SignedStatement, StatementError> {
+        if signatures.len() > MAX_SIGNATURES {
+            return Err(StatementError::SignatureCount(signatures.len()));
+        }
+        Ok(SignedStatement {
+            statement,
+            signatures,
+        })
+    }
+
+    /// What is signed.
+    #[must_use]
+    pub fn statement(&self) -> &Statement {
+        &self.statement
+    }
+
+    /// The signatures, not checked yet: [`SignedStatement::verify`] checks them.
+    #[must_use]
+    pub fn signatures(&self) -> &[Signature] {
+        &self.signatures
+    }
+
     /// Reads `{ "statement": …, "signatures": [ … ] }`. A signature of a kind not known here is
     /// left out, so that a later version can add kinds without breaking this one; it counts for
     /// nothing.
     ///
     /// # Errors
-    /// [`StatementError::Shape`] for another shape or more than [`MAX_SIGNATURES`], and whatever
-    /// [`Statement::from_value`] refuses.
+    /// [`StatementError::Shape`] for another shape, [`StatementError::SignatureCount`] for more
+    /// than [`MAX_SIGNATURES`], and whatever [`Statement::from_value`] refuses.
     pub fn from_value(value: &Value) -> Result<SignedStatement, StatementError> {
         let object = value
             .as_object()
@@ -161,12 +185,15 @@ impl SignedStatement {
         let signatures = object
             .get("signatures")
             .and_then(Value::as_array)
-            .filter(|list| list.len() <= MAX_SIGNATURES)
             .ok_or(StatementError::Shape)?;
-        Ok(SignedStatement {
-            statement: Statement::from_value(object.get("statement").ok_or(StatementError::Shape)?)?,
-            signatures: signatures.iter().filter_map(Signature::from_value).collect(),
-        })
+        // Before reading them: also those that are left out count.
+        if signatures.len() > MAX_SIGNATURES {
+            return Err(StatementError::SignatureCount(signatures.len()));
+        }
+        SignedStatement::new(
+            Statement::from_value(object.get("statement").ok_or(StatementError::Shape)?)?,
+            signatures.iter().filter_map(Signature::from_value).collect(),
+        )
     }
 
     /// The signed statement as JSON.

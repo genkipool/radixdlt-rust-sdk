@@ -16,6 +16,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::hash::{is_lower_hex, sha256_hex};
+use crate::signed::MAX_SIGNATURES;
 
 const KIND: &str = "radixdlt-sign";
 /// What the digested bytes start with, so they can never be read as anything else.
@@ -62,8 +63,17 @@ pub enum StatementError {
     FileHash(String),
     /// A file is listed twice, or the files are not in order.
     FileOrder(String),
-    /// The details are longer than [`MAX_DETAILS`] or hold a number that is not an integer.
+    /// There are more than [`crate::MAX_SIGNATURES`] signatures.
+    SignatureCount(usize),
+    /// The details are longer than [`MAX_DETAILS`] or hold a number that is not an integer from
+    /// -(2^53 - 1) to 2^53 - 1, those that every language reads exactly.
     Details,
+}
+
+/// `text` as it is safe to print. It comes from a file nobody has checked yet, so what would give
+/// orders to the terminal is escaped and what is too long is cut.
+fn shown(text: &str) -> String {
+    text.chars().take(MAX_NAME).flat_map(char::escape_debug).collect()
 }
 
 impl std::fmt::Display for StatementError {
@@ -77,8 +87,8 @@ impl std::fmt::Display for StatementError {
             ),
             StatementError::Purpose(p) => tr!(
                 lang,
-                format!("the purpose «{p}» is not a word of lower-case letters, digits and hyphens"),
-                format!("el propósito «{p}» no es una palabra de minúsculas, cifras y guiones")
+                format!("the purpose «{}» is not a word of lower-case letters, digits and hyphens", shown(p)),
+                format!("el propósito «{}» no es una palabra de minúsculas, cifras y guiones", shown(p))
             ),
             StatementError::FileCount(n) => tr!(
                 lang,
@@ -87,23 +97,28 @@ impl std::fmt::Display for StatementError {
             ),
             StatementError::FileName(n) => tr!(
                 lang,
-                format!("the file name «{n}» is not allowed"),
-                format!("el nombre de fichero «{n}» no está permitido")
+                format!("the file name «{}» is not allowed", shown(n)),
+                format!("el nombre de fichero «{}» no está permitido", shown(n))
             ),
             StatementError::FileHash(n) => tr!(
                 lang,
-                format!("the hash of «{n}» is not a SHA-256 in lower-case hex"),
-                format!("la huella de «{n}» no es un SHA-256 en hexadecimal y minúsculas")
+                format!("the hash of «{}» is not a SHA-256 in lower-case hex", shown(n)),
+                format!("la huella de «{}» no es un SHA-256 en hexadecimal y minúsculas", shown(n))
             ),
             StatementError::FileOrder(n) => tr!(
                 lang,
-                format!("«{n}» is listed twice or out of order"),
-                format!("«{n}» aparece dos veces o fuera de orden")
+                format!("«{}» is listed twice or out of order", shown(n)),
+                format!("«{}» aparece dos veces o fuera de orden", shown(n))
+            ),
+            StatementError::SignatureCount(n) => tr!(
+                lang,
+                format!("{n} signatures: {MAX_SIGNATURES} at most"),
+                format!("{n} firmas: como mucho, {MAX_SIGNATURES}")
             ),
             StatementError::Details => tr!(
                 lang,
-                format!("the details take more than {MAX_DETAILS} bytes or hold a number with decimals"),
-                format!("los detalles ocupan más de {MAX_DETAILS} bytes o tienen un número con decimales")
+                format!("the details take more than {MAX_DETAILS} bytes or hold a number that is too large or has decimals"),
+                format!("los detalles ocupan más de {MAX_DETAILS} bytes o tienen un número con decimales o demasiado grande")
             ),
         };
         f.write_str(&msg)
@@ -130,13 +145,13 @@ impl std::fmt::Display for FileError {
         let msg = match self {
             FileError::NotListed(n) => tr!(
                 lang,
-                format!("«{n}» is not among the signed files"),
-                format!("«{n}» no está entre los ficheros firmados")
+                format!("«{}» is not among the signed files", shown(n)),
+                format!("«{}» no está entre los ficheros firmados", shown(n))
             ),
             FileError::Different(n) => tr!(
                 lang,
-                format!("the content of «{n}» is not what was signed"),
-                format!("el contenido de «{n}» no es el que se firmó")
+                format!("the content of «{}» is not what was signed", shown(n)),
+                format!("el contenido de «{}» no es el que se firmó", shown(n))
             ),
             FileError::Read(e) => tr!(
                 lang,
@@ -168,17 +183,46 @@ pub fn purpose_holds(text: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Whether `name` can be a file of a statement: names joined by `/`, none of them starting with a
-/// dot, without control characters, `\` or `:`, at most [`MAX_NAME`] bytes. So it never leaves the
-/// folder it is joined to, on any system.
+/// Whether `name` can be a file of a statement: names joined by `/`, at most [`MAX_NAME`] bytes in
+/// all, that every system can write as they are. So it never leaves the folder it is joined to, it
+/// is never a device of Windows, and it is never shown as another name.
 #[must_use]
 pub fn file_name_holds(name: &str) -> bool {
     name.len() <= MAX_NAME
         && name.split('/').all(|part| {
             !part.is_empty()
                 && !part.starts_with('.')
-                && !part.contains(|c: char| c.is_control() || matches!(c, '\\' | ':'))
+                // Windows drops these, and the name would be the one of another file.
+                && !part.ends_with(['.', ' '])
+                && !part.contains(|c: char| c.is_control() || is_unseen(c) || r#"\:*?"<>|"#.contains(c))
+                && !is_device(part)
         })
+}
+
+/// Characters that are not seen, or that change the order in which the others are seen.
+fn is_unseen(c: char) -> bool {
+    matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
+/// Whether Windows opens a device, and not a file, for this name: `NUL`, and `nul.txt` too.
+fn is_device(part: &str) -> bool {
+    let stem = part
+        .split('.')
+        .next()
+        .unwrap_or(part)
+        .trim_end()
+        .to_ascii_uppercase();
+    let port = stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"));
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || port.is_some_and(|number| {
+        let mut chars = number.chars();
+        matches!(
+            (chars.next(), chars.next()),
+            (Some('0'..='9' | '¹' | '²' | '³'), None)
+        )
+    })
 }
 
 impl Statement {

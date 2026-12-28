@@ -43,8 +43,17 @@ These five keys and no other. A statement that breaks a rule is refused, not cor
 | `files` | From 1 to 256 objects with `name` and `sha256` and nothing else, in order of the bytes of `name`, without repeated names |
 | `details` | An object with whatever else the signature must cover, or `{}`; 16,384 bytes at most as canonical JSON |
 
-`name` is a file name, or a path with `/` under the folder of the files. It has 200 bytes at most. None of
-its parts is empty or starts with a dot, and it has no `\`, `:` or control characters.
+`name` is a file name, or a path with `/` under the folder of the files. It has 200 bytes at most in
+UTF-8. Each of its parts, between one `/` and the next, follows these rules:
+
+- it is not empty, it does not start with a dot and it does not end with a dot or a space;
+- it has none of these characters: `\ : * ? " < > |`;
+- it has no control characters (U+0000 to U+001F and U+007F to U+009F), and none of those that are not
+  seen or that change the order of the text: U+061C, U+200B to U+200F, U+2028 to U+202E, U+2060 to U+206F
+  and U+FEFF;
+- it is not a device of Windows. Take the text before the first dot, without the spaces at its end: it is
+  not `CON`, `PRN`, `AUX`, `NUL`, `CONIN$` or `CONOUT$`, nor `COM` or `LPT` followed by one digit or by
+  `¹`, `²` or `³`, in upper or lower case.
 
 `sha256` is 64 characters of lower-case hex.
 
@@ -58,7 +67,11 @@ Canonical JSON is the JSON text with no spaces or line breaks, in UTF-8, where:
 
 - the keys of every object are in order of their UTF-16 code units, the order of JavaScript's `sort()`;
 - text is escaped as `JSON.stringify` does it;
-- numbers are integers: one with decimals or an exponent is refused.
+- numbers are integers from -9,007,199,254,740,991 to 9,007,199,254,740,991, those that JavaScript reads
+  exactly. One outside that range, or written with decimals or an exponent, is refused. A zero with a
+  minus sign, such as `-0`, is written `0`.
+
+If an object of the file repeats a key, the last one counts, as in `JSON.parse`.
 
 The digest, in hex, is the challenge of a ROLA account proof. The bytes that the wallet signs with it
 are in the [ROLA specification](../../rola/docs/SPEC.md).
@@ -75,7 +88,7 @@ characters outside ASCII, and it accepts numbers with decimals.
 
 ## 4. The signatures
 
-64 at most. Each one is a wallet's answer for one account, with the dApp and the origin it was asked
+64 at most, counting those that are ignored; a file with more is refused. Each one is a wallet's answer for one account, with the dApp and the origin it was asked
 for. `publicKey` and `signature` are hex.
 
 A signature with another `curve`, or with a missing value, is ignored and does not count. This way, a

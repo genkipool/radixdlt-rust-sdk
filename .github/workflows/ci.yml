@@ -27,6 +27,9 @@ jobs:
         run: cargo clippy --workspace --all-features --all-targets
       - name: Test
         run: cargo test --workspace --all-features
+      # Another crate of the build can switch this on, and what is signed must stay the same.
+      - name: Test the signed JSON with the other number format of serde_json
+        run: cargo test -p radixdlt-rola -p radixdlt-sign --features serde_json/arbitrary_precision
 
   # radixdlt-connect is an isolated workspace (WebRTC dependency tree).
   connect:

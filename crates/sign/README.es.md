@@ -25,7 +25,8 @@ let statement = Statement::new("document", vec![contract], Default::default())?;
 
 Pide a la billetera una prueba de cuenta con `statement.digest()` como desafío, por ejemplo con
 [`radixdlt-connect-auto`](../connect-auto). Pon la respuesta de cada cuenta en un `Signature` y guarda
-`SignedStatement::to_value()` como fichero JSON junto a los ficheros firmados.
+`SignedStatement::new(statement, signatures)?.to_value()` como fichero JSON junto a los ficheros
+firmados.
 
 ## Comprobar
 
@@ -34,7 +35,7 @@ use radixdlt_sign::SignedStatement;
 
 let signed = SignedStatement::from_value(&json)?;
 signed.verify("document", &[trust])?;                  // lo firmaron, para esto, cuentas de confianza
-signed.statement.check("contract.pdf", file)?;         // y este es el fichero que firmaron
+signed.statement().check("contract.pdf", file)?;       // y este es el fichero que firmaron
 ```
 
 Haz las dos comprobaciones: `verify` no mira los ficheros y `check` no mira quién firmó. `Trust` lleva

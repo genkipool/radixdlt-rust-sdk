@@ -44,8 +44,15 @@ Estas cinco claves y ninguna más. Una declaración que incumple una regla se re
 | `details` | Un objeto con lo demás que tenga que cubrir la firma, o `{}`; 16 384 bytes como máximo en JSON canónico |
 
 `name` es el nombre de un fichero, o una ruta con `/` dentro de la carpeta de los ficheros. Ocupa 200
-bytes como máximo. Ninguna de sus partes está vacía ni empieza por un punto, y no lleva `\`, `:` ni
-caracteres de control.
+bytes como máximo en UTF-8. Cada una de sus partes, entre una `/` y la siguiente, cumple estas reglas:
+
+- no está vacía, no empieza por un punto y no acaba en un punto ni en un espacio;
+- no lleva ninguno de estos caracteres: `\ : * ? " < > |`;
+- no lleva caracteres de control (de U+0000 a U+001F y de U+007F a U+009F), ni los que no se ven o cambian
+  el orden del texto: U+061C, de U+200B a U+200F, de U+2028 a U+202E, de U+2060 a U+206F y U+FEFF;
+- no es un dispositivo de Windows. Toma el texto que va antes del primer punto, sin los espacios del
+  final: no es `CON`, `PRN`, `AUX`, `NUL`, `CONIN$` ni `CONOUT$`, ni `COM` o `LPT` seguido de una cifra o
+  de `¹`, `²` o `³`, en mayúsculas o en minúsculas.
 
 `sha256` son 64 caracteres hexadecimales en minúsculas.
 
@@ -59,7 +66,11 @@ El JSON canónico es el texto JSON sin espacios ni saltos de línea, en UTF-8, d
 
 - las claves de cada objeto van en el orden de sus unidades UTF-16, el orden de `sort()` en JavaScript;
 - los textos se escapan como lo hace `JSON.stringify`;
-- los números son enteros: uno con decimales o con exponente se rechaza.
+- los números son enteros de -9 007 199 254 740 991 a 9 007 199 254 740 991, los que JavaScript lee sin
+  redondear. Uno fuera de esos límites, o escrito con decimales o con exponente, se rechaza. Un cero con
+  signo menos, como `-0`, se escribe `0`.
+
+Si un objeto del fichero repite una clave, cuenta la última, como en `JSON.parse`.
 
 La huella, en hexadecimal, es el desafío de una prueba de cuenta ROLA. Los bytes que firma con ella la
 billetera están en la [especificación de ROLA](../../rola/docs/SPEC.es.md).
@@ -76,7 +87,7 @@ ASCII, y acepta números con decimales.
 
 ## 4. Las firmas
 
-64 como máximo. Cada una es la respuesta de una billetera para una cuenta, con la dApp y el origen para
+64 como máximo, contando las que se ignoran; un fichero con más se rechaza. Cada una es la respuesta de una billetera para una cuenta, con la dApp y el origen para
 los que se pidió. `publicKey` y `signature` van en hexadecimal.
 
 Una firma con otra `curve`, o a la que le falta un valor, se ignora y no cuenta. Así, una versión

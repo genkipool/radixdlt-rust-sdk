@@ -14,7 +14,7 @@ use std::num::NonZeroUsize;
 use ed25519_dalek::{Signer, SigningKey};
 use radixdlt_address::virtual_account_address;
 use radixdlt_rola::signature_message;
-use radixdlt_sign::release::{self, may_install, Release, Version};
+use radixdlt_sign::release::{self, may_install, Installed, Release, Version};
 use radixdlt_sign::{sha256_hex, Signature, SignedFile, SignedStatement, Trust};
 
 const STOKENET: u8 = 2;
@@ -48,11 +48,9 @@ fn main() {
         public_key,
         signature: hex::encode(key.sign(&message).to_bytes()),
     };
-    let published = SignedStatement {
-        statement,
-        signatures: vec![signature],
-    }
-    .to_value();
+    let published = SignedStatement::new(statement, vec![signature])
+        .expect("one signature")
+        .to_value();
     println!("Published beside the file:\n{published:#}");
 
     // --- The program that updates itself: the accounts it trusts are compiled into it. ---
@@ -72,11 +70,14 @@ fn main() {
         by.accounts.join(", ")
     );
 
-    let installed = Version::parse("1.2.0");
-    let step = may_install(release.version, installed, None, false).expect("not an older version");
+    let installed = Installed {
+        version: Version::parse("1.2.0").expect("the installed version"),
+        previous: None,
+    };
+    let step = may_install(release.version, installed, false).expect("not an older version");
     println!("Installing it is: {step:?}");
 
-    let check = |content: &[u8]| signed.statement.check("example-linux.tar.gz", content);
+    let check = |content: &[u8]| signed.statement().check("example-linux.tar.gz", content);
     check(PROGRAM).expect("the file that was signed");
     println!("The file is the one that was signed.");
     let changed = check(b"another program\n").expect_err("a file nobody signed");

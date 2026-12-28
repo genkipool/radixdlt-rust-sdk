@@ -53,10 +53,7 @@ fn signed_by(keys: &[u8]) -> SignedStatement {
         .iter()
         .map(|key| sign(*key, 2, statement.digest(), DAPP, ORIGIN))
         .collect();
-    SignedStatement {
-        statement,
-        signatures,
-    }
+    SignedStatement::new(statement, signatures).unwrap()
 }
 
 fn short(signed: usize, needed: usize) -> Result<Verified, Refusal> {
@@ -110,10 +107,7 @@ fn a_signature_of_something_else_counts_for_nothing() {
         borrowed,
         relabelled,
     ] {
-        let signed = SignedStatement {
-            statement: statement(),
-            signatures: vec![signature],
-        };
+        let signed = SignedStatement::new(statement(), vec![signature]).unwrap();
         assert_eq!(signed.verify("document", &trusts), short(0, 1));
     }
 }
@@ -133,10 +127,7 @@ fn accounts_of_two_networks_are_not_added_up() {
         sign(1, 1, statement.digest(), DAPP, ORIGIN),
         sign(2, 2, statement.digest(), DAPP, ORIGIN),
     ];
-    let signed = SignedStatement {
-        statement,
-        signatures,
-    };
+    let signed = SignedStatement::new(statement, signatures).unwrap();
     let trusts = [trust(1, &[1, 2], 2), trust(2, &[1, 2], 2)];
     assert_eq!(signed.verify("document", &trusts), short(1, 2));
     assert_eq!(
@@ -194,16 +185,22 @@ fn another_shape_is_refused() {
     many["signatures"] = Value::from(vec![good["signatures"][0].clone(); MAX_SIGNATURES + 1]);
     for value in [
         extra,
-        many,
         json!([]),
         json!({ "statement": good["statement"], "signatures": 1 }),
     ] {
         assert_eq!(SignedStatement::from_value(&value), Err(StatementError::Shape));
     }
+    let count = StatementError::SignatureCount(MAX_SIGNATURES + 1);
+    assert_eq!(SignedStatement::from_value(&many), Err(count.clone()));
+    let one = signed_by(&[1]).signatures()[0].clone();
+    assert_eq!(
+        SignedStatement::new(statement(), vec![one; MAX_SIGNATURES + 1]),
+        Err(count)
+    );
     let mut most = good.clone();
     most["signatures"] = Value::from(vec![good["signatures"][0].clone(); MAX_SIGNATURES]);
     assert_eq!(
-        SignedStatement::from_value(&most).unwrap().signatures.len(),
+        SignedStatement::from_value(&most).unwrap().signatures().len(),
         MAX_SIGNATURES
     );
 }

@@ -152,7 +152,7 @@ pub fn verify(
     product: &str,
     trusts: &[Trust],
 ) -> Result<(Release, Verified), Refusal> {
-    let release = Release::of(&signed.statement)?;
+    let release = Release::of(signed.statement())?;
     if release.product != product {
         return Err(Refusal::Release(ReleaseError::Product(release.product)));
     }
@@ -163,8 +163,6 @@ pub fn verify(
 /// What installing a release would be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Install {
-    /// The first one: nothing is installed.
-    First,
     /// To a newer version.
     Newer,
     /// The installed version, again.
@@ -204,26 +202,31 @@ impl std::fmt::Display for InstallRefusal {
 
 impl std::error::Error for InstallRefusal {}
 
-/// Whether `offered` may take the place of `installed` (`None`: nothing is installed). `previous`
-/// is the version that was installed before it, and `rollback` says that going back was asked for.
+/// What the program that updates itself has now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Installed {
+    /// The installed version. If it cannot be read, stop: without it, any old release would pass.
+    pub version: Version,
+    /// The version that was installed before it, if there was one.
+    pub previous: Option<Version>,
+}
+
+/// Whether `offered` may take the place of `installed`. `rollback` says that going back to the
+/// previous version was asked for.
 ///
 /// # Errors
 /// An [`InstallRefusal`] for an older version, unless it is the previous one and was asked for.
 pub fn may_install(
     offered: Version,
-    installed: Option<Version>,
-    previous: Option<Version>,
+    installed: Installed,
     rollback: bool,
 ) -> Result<Install, InstallRefusal> {
     use std::cmp::Ordering::{Equal, Greater, Less};
-    let Some(installed) = installed else {
-        return Ok(Install::First);
-    };
-    match offered.cmp(&installed) {
+    match offered.cmp(&installed.version) {
         Greater => Ok(Install::Newer),
         Equal => Ok(Install::Same),
         Less if !rollback => Err(InstallRefusal::Older),
-        Less if previous == Some(offered) => Ok(Install::Rollback),
+        Less if installed.previous == Some(offered) => Ok(Install::Rollback),
         Less => Err(InstallRefusal::NotThePrevious),
     }
 }
