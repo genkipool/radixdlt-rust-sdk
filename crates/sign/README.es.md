@@ -38,8 +38,11 @@ signed.verify("document", &[trust])?;                  // lo firmaron, para esto
 signed.statement().check("contract.pdf", file)?;       // y este es el fichero que firmaron
 ```
 
-Haz las dos comprobaciones: `verify` no mira los ficheros y `check` no mira quién firmó. `Trust` lleva
-las cuentas que aceptas, cuántas de ellas tienen que firmar, y la dApp y el origen para los que firman.
+Haz las dos comprobaciones: `verify` no mira los ficheros y `check` no mira quién firmó. Cuando `verify`
+rechaza, `signed.explain(&trust)` dice por qué no cuenta cada firma.
+
+`Trust` lleva las cuentas que aceptas, cuántas de ellas tienen que firmar, y la dApp y el
+origen para los que firman.
 
 ## Versiones de un programa
 
@@ -54,20 +57,22 @@ cargo run -p radixdlt-sign --example release
 
 La firma protege a quien ya tiene el programa. No protege una primera instalación si el instalador sale
 del mismo sitio que los ficheros: quien pueda cambiar allí los ficheros puede cambiar también el
-instalador.
+instalador. Tampoco avisa al programa de que hay una versión más nueva: un servidor puede ocultarla.
 
 ## Certificados de Radix Seal
 
 `seal` lee los ficheros `.radixsig.json` que escribe Radix Seal, y dice de cada firma si es válida, si es
-falsa o si no se puede comprobar sin consultar el ledger.
+falsa o si no se puede comprobar sin consultar el ledger. Se ha probado con certificados hechos por el
+código de Radix Seal y claves de prueba, y todavía no con uno firmado por una billetera real.
 
 ## Qué hay que saber antes de usarlo
 
 - **Usa un origen en el que nadie inicie sesión.** Un inicio de sesión con ROLA se firma igual. Si un
   sitio usara ese mismo origen para iniciar sesión, podría pedir la huella de una declaración como si
   fuera un inicio de sesión.
-- **La cuenta tiene que conservar su clave original.** La comprobación se hace sin conexión, así que no ve
-  si la cuenta cambió en el ledger las claves de su propietario.
+- **Cambiar las claves de la cuenta en el ledger no anula la original.** La comprobación se hace sin
+  conexión: acepta siempre la clave original y nunca las nuevas. Si te roban la original, deja de confiar
+  en esa cuenta: quítala de `Trust` y publica ese cambio.
 - **Pide las firmas solo desde un ordenador de confianza.** La billetera no enseña ni los ficheros ni la
   huella, solo que una dApp pide una prueba de la cuenta. Un ordenador controlado por otra persona
   podría pedir la firma de otros ficheros.

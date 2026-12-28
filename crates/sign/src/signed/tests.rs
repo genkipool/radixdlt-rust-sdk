@@ -173,7 +173,90 @@ fn a_kind_of_signature_from_the_future_is_left_out() {
     list.insert(0, json!({ "account": "x", "proof": { "curve": "delegated" } }));
     list.insert(0, Value::Null);
     let read = SignedStatement::from_value(&value).unwrap();
-    assert_eq!(read, signed_by(&[1]));
+    assert_eq!(read.signatures(), signed_by(&[1]).signatures());
+    assert_eq!((read.ignored(), signed_by(&[1]).ignored()), (2, 0));
+}
+
+/// Only the kind known here counts, even with a signature that is good.
+#[test]
+fn a_good_signature_of_another_curve_is_left_out() {
+    let mut value = signed_by(&[1]).to_value();
+    value["signatures"][0]["proof"]["curve"] = Value::from("secp256k1");
+    let read = SignedStatement::from_value(&value).unwrap();
+    assert!(read.signatures().is_empty());
+    assert_eq!(read.ignored(), 1);
+    assert_eq!(read.verify("document", &[trust(2, &[1], 1)]), short(0, 1));
+}
+
+/// The signature is good for the list, and only what it says it was made for is not.
+#[test]
+fn a_good_signature_with_another_label_counts_for_nothing() {
+    let digest = statement().digest().to_string();
+    let mut other_dapp = sign(1, 2, &digest, DAPP, ORIGIN);
+    other_dapp.dapp = account(9, 2);
+    let mut other_origin = sign(1, 2, &digest, DAPP, ORIGIN);
+    other_origin.origin = "https://evil.test".into();
+    for signature in [other_dapp, other_origin] {
+        let signed = SignedStatement::new(statement(), vec![signature]).unwrap();
+        assert_eq!(signed.verify("document", &[trust(2, &[1], 1)]), short(0, 1));
+    }
+}
+
+/// What `verify` counts, and the reason for each signature that it does not.
+#[test]
+fn every_signature_that_does_not_count_says_why() {
+    use SignatureState::*;
+    let digest = statement().digest().to_string();
+    let good = |key: u8| sign(key, 2, &digest, DAPP, ORIGIN);
+    let mut false_one = good(1);
+    false_one.signature = "00".repeat(64);
+    let signatures = vec![
+        good(3),
+        sign(1, 2, &digest, &account(9, 2), ORIGIN),
+        sign(1, 2, &digest, DAPP, "https://evil.test"),
+        false_one,
+        good(1),
+        good(1),
+        good(2),
+    ];
+    let signed = SignedStatement::new(statement(), signatures).unwrap();
+    let trust = trust(2, &[1, 2], 2);
+    let explained = signed.explain(&trust);
+    assert_eq!(
+        explained.iter().map(|e| e.state).collect::<Vec<_>>(),
+        [
+            NotTrusted,
+            OtherDapp,
+            OtherOrigin,
+            False,
+            Counted,
+            Repeated,
+            Counted
+        ]
+    );
+    assert_eq!(explained[0].account, account(3, 2));
+    let mut lines: Vec<String> = explained[..6].iter().map(ToString::to_string).collect();
+    assert!(lines[4].starts_with(&account(1, 2)), "{}", lines[4]);
+    lines.sort();
+    lines.dedup();
+    assert_eq!(lines.len(), 6, "each reason has its own words");
+    assert_eq!(
+        signed.verify("document", &[trust]).unwrap().accounts,
+        [account(1, 2), account(2, 2)]
+    );
+}
+
+/// The account of a signature is whatever the file says: it cannot give orders to a terminal.
+#[test]
+fn an_explanation_never_repeats_hostile_text_as_it_came() {
+    let mut signature = signed_by(&[1]).signatures()[0].clone();
+    signature.account = format!("\u{1b}[2J\nok\u{202e}{}", "x".repeat(1_000_000));
+    let signed = SignedStatement::new(statement(), vec![signature]).unwrap();
+    let line = signed.explain(&trust(2, &[1], 1))[0].to_string();
+    assert!(line.contains("[2J") && line.len() < 1000);
+    assert!(!line.contains(['\u{1b}', '\n', '\u{202e}']));
+    let refusal = Refusal::Purpose("a\u{1b}\n".into()).to_string();
+    assert!(!refusal.contains(['\u{1b}', '\n']));
 }
 
 #[test]

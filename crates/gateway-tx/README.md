@@ -8,7 +8,7 @@ entities) and build/sign/submit transactions with a local key.
 
 ```toml
 [dependencies]
-radixdlt-gateway-tx = "0.1"
+radixdlt-gateway-tx = "0.3"
 ```
 
 ```rust

@@ -9,7 +9,7 @@ interacciones de wallet (pruebas de cuenta ROLA, transacciones, pre-autorizacion
 
 ```toml
 [dependencies]
-radixdlt-connect-webrtc = "0.1"
+radixdlt-connect-webrtc = "0.3"
 ```
 
 ### Emparejamiento (QR)

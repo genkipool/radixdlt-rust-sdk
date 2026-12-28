@@ -64,7 +64,8 @@ pub enum SealState {
     NotChecked,
 }
 
-/// One signature of a certificate.
+/// One signature of a certificate. The account is as it came in the file, which anybody can write:
+/// escape it before printing or logging it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SealSignature {
     /// The account that the certificate says signed.
@@ -73,7 +74,8 @@ pub struct SealSignature {
     pub state: SealState,
 }
 
-/// A certificate of Radix Seal, read and with its signatures checked.
+/// A certificate of Radix Seal, read and with its signatures checked. Its texts are as they came in
+/// the file, which anybody can write: escape them before printing or logging them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seal {
     /// The document's Blake2b-256, in lower-case hex.

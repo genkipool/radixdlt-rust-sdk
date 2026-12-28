@@ -11,7 +11,7 @@ so both speak exactly the same JSON.
 
 ```toml
 [dependencies]
-radixdlt-connect-types = "0.1"
+radixdlt-connect-types = "0.3"
 ```
 
 - **dApp side** — build requests, parse responses: `account_proof_request`,

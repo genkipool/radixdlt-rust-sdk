@@ -36,7 +36,9 @@ signed.verify("document", &[trust])?;                  // signed by accounts you
 signed.statement().check("contract.pdf", file)?;       // and this is the file they signed
 ```
 
-Make both checks: `verify` does not look at the files, and `check` does not look at who signed.
+Make both checks: `verify` does not look at the files, and `check` does not look at who signed. When
+`verify` refuses, `signed.explain(&trust)` says why each signature does not count.
+
 `Trust` holds the accounts you accept, how many of them must sign, and the dApp and origin they
 sign for.
 
@@ -53,19 +55,21 @@ cargo run -p radixdlt-sign --example release
 
 A signature protects whoever already has the program. It does not protect a first installation if
 the installer comes from the same place as the files: whoever can change the files there can also
-change the installer.
+change the installer. Nor does it tell the program that a newer version exists: a server can hide it.
 
 ## Radix Seal certificates
 
 `seal` reads the `.radixsig.json` files that Radix Seal writes, and says for each signature whether
-it is valid, false, or cannot be checked without the ledger.
+it is valid, false, or cannot be checked without the ledger. It has been tested with certificates made by
+the code of Radix Seal and test keys, and not yet with one signed by a real wallet.
 
 ## What to know before using it
 
 - **Use an origin where nobody logs in.** A login with ROLA is signed the same way. If a site used
   the same origin for its logins, it could ask for the digest of a statement as if it were a login.
-- **The account must still have its original key.** The check is offline, so it does not see the
-  owner keys that an account changed on the ledger.
+- **Changing the keys of the account on the ledger does not cancel the original one.** The check is
+  offline: it always accepts the original key and never the new ones. If the original key is stolen,
+  stop trusting that account: take it out of `Trust` and publish that change.
 - **Ask for signatures only from a computer you trust.** The wallet shows neither the files nor the
   digest, only that a dApp asks for a proof of the account. A computer controlled by someone else
   could ask for the signature of other files.

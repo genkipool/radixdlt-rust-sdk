@@ -8,7 +8,7 @@ entidades afectadas) y construye/firma/envía transacciones con una clave local.
 
 ```toml
 [dependencies]
-radixdlt-gateway-tx = "0.1"
+radixdlt-gateway-tx = "0.3"
 ```
 
 ```rust

@@ -7,14 +7,15 @@
 //!
 //! A signature protects whoever already has the program. It cannot protect a first installation
 //! made with an installer that comes from the same place as the files: whoever can change the files
-//! there can change the installer too.
+//! there can change the installer too. Nor does it tell that there is a newer version: a server can
+//! keep that to itself, and the program goes on with the one it has.
 
 use radixdlt_i18n::{tr, Lang};
 use serde_json::{Map, Value};
 
 use crate::hash::is_lower_hex;
 use crate::signed::{Refusal, SignedStatement, Trust, Verified};
-use crate::statement::{purpose_holds, SignedFile, Statement};
+use crate::statement::{purpose_holds, shown, SignedFile, Statement};
 
 /// The purpose of the statement of a release.
 pub const PURPOSE: &str = "release";
@@ -76,8 +77,8 @@ impl std::fmt::Display for ReleaseError {
             ),
             ReleaseError::Product(p) => tr!(
                 lang,
-                format!("this is a release of another product: «{p}»"),
-                format!("esto es una versión de otro producto: «{p}»")
+                format!("this is a release of another product: «{}»", shown(p)),
+                format!("esto es una versión de otro producto: «{}»", shown(p))
             ),
         };
         f.write_str(&msg)

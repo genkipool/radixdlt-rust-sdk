@@ -33,10 +33,10 @@ integraciones de wallet en Rust puro.
 
 ```toml
 # Verificar pruebas ROLA (iniciar sesión con Radix):
-radixdlt-sdk = "0.1"            # feature por defecto: rola
+radixdlt-sdk = "0.3"            # feature por defecto: rola
 
 # Construir y enviar transacciones + gestionar claves:
-radixdlt-sdk = { version = "0.1", features = ["full"] }
+radixdlt-sdk = { version = "0.3", features = ["full"] }
 ```
 
 ## Notas de diseño

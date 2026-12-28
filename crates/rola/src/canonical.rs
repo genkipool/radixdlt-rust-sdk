@@ -11,8 +11,9 @@ use serde_json::Value;
 
 /// `value` as canonical JSON, or `None` when it holds a number that is not an integer from
 /// -(2^53 - 1) to 2^53 - 1. A float has more than one spelling, and JavaScript rounds the integers
-/// beyond those, so neither has a place in signed bytes. Zero with a minus sign is `0`, as
-/// `JSON.stringify` writes it.
+/// beyond those, so neither has a place in signed bytes. A zero with a minus sign has none either:
+/// `serde_json` may read `-1e-400` and `-0` as the same number. The one exception is not visible from
+/// here: with `serde_json/arbitrary_precision`, a `-0` in a text arrives as `0`, and is written so.
 #[must_use]
 pub fn canonical_json(value: &Value) -> Option<String> {
     let mut out = String::new();
@@ -26,13 +27,8 @@ const MAX_INTEGER: u64 = (1 << 53) - 1;
 fn write(value: &Value, out: &mut String) -> Option<()> {
     match value {
         Value::Number(n) => {
-            // The answer must not change when some other crate in the build switches on
-            // `serde_json/arbitrary_precision`: the one of `is_f64` does, and so does whether
-            // `-0` arrives here with its sign.
-            if n.as_f64().is_some_and(|f| f == 0.0 && f.is_sign_negative()) {
-                out.push('0');
-                return Some(());
-            }
+            // Compared as text, and not with `is_f64`, whose answer changes when some other crate in
+            // the build switches on `serde_json/arbitrary_precision`.
             let integer = n.as_i64().filter(|i| i.unsigned_abs() <= MAX_INTEGER)?;
             let text = integer.to_string();
             if text != n.to_string() {
@@ -119,12 +115,16 @@ mod tests {
             "0.0",
             "1e2",
             "1.0",
+            "-0.0",
+            "-0e5",
+            "-1e-400",
+            "1e-400",
         ] {
             assert_eq!(of(bad), None, "{bad}");
         }
-        for zero in ["-0", "-0.0"] {
-            assert_eq!(of(zero).as_deref(), Some("0"), "{zero}");
-        }
+        // With `arbitrary_precision`, serde_json itself reads `-0` as `0`, and there is no sign to see.
+        let kept = serde_json::from_str::<Value>("-0").unwrap() != json!(0);
+        assert_eq!(of("-0").as_deref(), if kept { None } else { Some("0") });
         // Too large for a float: without `arbitrary_precision`, serde_json does not even read it.
         if let Ok(huge) = serde_json::from_str("1e999") {
             assert_eq!(canonical_json(&huge), None);

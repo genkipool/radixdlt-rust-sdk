@@ -8,7 +8,7 @@ desafío esperado y que la clave pública deriva a la cuenta reclamada.
 
 ```toml
 [dependencies]
-radixdlt-rola = "0.1"
+radixdlt-rola = "0.3"
 ```
 
 ```rust

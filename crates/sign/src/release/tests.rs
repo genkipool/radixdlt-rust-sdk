@@ -147,6 +147,9 @@ fn going_back_needs_to_be_asked_for_and_only_one_step() {
         Err(InstallRefusal::Older)
     );
     assert_eq!(may_install(v("1.5.0"), installed, true), Ok(Install::Rollback));
+    // Asking to go back does not turn a newer version into something else.
+    assert_eq!(may_install(v("2.0.1"), installed, true), Ok(Install::Newer));
+    assert_eq!(may_install(v("2.0.0"), installed, true), Ok(Install::Same));
     assert_eq!(
         may_install(v("1.4.0"), installed, true),
         Err(InstallRefusal::NotThePrevious)
@@ -174,4 +177,27 @@ fn the_example_of_the_specification_is_accepted() {
     let (release, verified) = verify(&signed, "example", &[trust(2, &[7], 1)]).unwrap();
     assert_eq!(release.version.to_string(), "1.3.0");
     assert_eq!(verified.accounts.len(), 1);
+}
+
+/// Each refusal says something of its own.
+#[test]
+fn every_refusal_has_its_own_words() {
+    let mut said = vec![
+        ReleaseError::Details.to_string(),
+        ReleaseError::Product("other-program".into()).to_string(),
+        InstallRefusal::Older.to_string(),
+        InstallRefusal::NotThePrevious.to_string(),
+        Refusal::Signers { signed: 1, needed: 2 }.to_string(),
+        Refusal::Purpose("document".into()).to_string(),
+        crate::seal::NotASeal.to_string(),
+    ];
+    assert!(said[1].contains("«other-program»"));
+    assert!(said[4].contains('1') && said[4].contains('2'));
+    assert!(said.iter().all(|text| !text.is_empty()));
+    said.sort();
+    said.dedup();
+    assert_eq!(said.len(), 7);
+    // What is inside is said as it is, without wrapping it.
+    let inside = ReleaseError::Details;
+    assert_eq!(Refusal::Release(inside.clone()).to_string(), inside.to_string());
 }

@@ -9,7 +9,7 @@ interactions (ROLA account proofs, transactions, pre-authorizations).
 
 ```toml
 [dependencies]
-radixdlt-connect-webrtc = "0.1"
+radixdlt-connect-webrtc = "0.3"
 ```
 
 ### Pairing (QR)

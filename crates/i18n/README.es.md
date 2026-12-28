@@ -8,7 +8,7 @@ idioma del sistema usando este crate.
 
 ```toml
 [dependencies]
-radixdlt-i18n = "0.1"
+radixdlt-i18n = "0.3"
 ```
 
 ```rust

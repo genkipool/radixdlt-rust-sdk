@@ -115,7 +115,10 @@ fn anything_loose_is_refused() {
 #[test]
 fn the_limits_are_where_they_are_said_to_be() {
     // Part of the format: docs/SPEC.md gives these numbers.
-    assert_eq!((MAX_FILES, MAX_NAME, MAX_DETAILS), (256, 200, 16_384));
+    assert_eq!(
+        (MAX_FILES, MAX_NAME, MAX_DETAILS, MAX_DEPTH),
+        (256, 200, 16_384, 64)
+    );
     let files = |n: usize| (0..n).map(|i| file(&format!("f{i:03}"), "x")).collect::<Vec<_>>();
     assert!(Statement::new("p", files(MAX_FILES), Map::new()).is_ok());
     assert_eq!(
@@ -144,6 +147,9 @@ fn names_that_could_leave_the_folder_are_refused() {
         "com",
         "lpt.d",
         "null",
+        // Only the space U+0020 is dropped before a device is looked for.
+        "CON\u{a0}.txt",
+        "a\u{a0}b",
         &"x".repeat(MAX_NAME),
     ] {
         assert!(file_name_holds(good), "{good}");
@@ -181,6 +187,13 @@ fn names_that_could_leave_the_folder_are_refused() {
         "nul .txt",
         "LPT\u{b9}",
         "conin$",
+        "CONOUT$",
+        "PRN",
+        "AUX",
+        "COM0",
+        "LPT9",
+        "com\u{b2}",
+        "com\u{b3}.txt",
         &"x".repeat(MAX_NAME + 1),
     ] {
         assert!(!file_name_holds(bad), "{bad:?}");
@@ -188,6 +201,83 @@ fn names_that_could_leave_the_folder_are_refused() {
             Statement::new("p", vec![file(bad, "x")], Map::new()),
             Err(StatementError::FileName(bad.to_string()))
         );
+    }
+}
+
+/// Both ends of every range of docs/SPEC.md are refused, and what is just outside is not.
+#[test]
+fn characters_that_are_not_seen_are_refused() {
+    let ranges = [
+        ('\u{0}', '\u{1f}'),
+        ('\u{7f}', '\u{9f}'),
+        ('\u{ad}', '\u{ad}'),
+        ('\u{34f}', '\u{34f}'),
+        ('\u{61c}', '\u{61c}'),
+        ('\u{115f}', '\u{1160}'),
+        ('\u{17b4}', '\u{17b5}'),
+        ('\u{180b}', '\u{180f}'),
+        ('\u{200b}', '\u{200f}'),
+        ('\u{2028}', '\u{202e}'),
+        ('\u{2060}', '\u{206f}'),
+        ('\u{3164}', '\u{3164}'),
+        ('\u{fe00}', '\u{fe0f}'),
+        ('\u{feff}', '\u{feff}'),
+        ('\u{ffa0}', '\u{ffa0}'),
+        ('\u{fff0}', '\u{fffb}'),
+        ('\u{1bca0}', '\u{1bca3}'),
+        ('\u{1d173}', '\u{1d17a}'),
+        ('\u{e0000}', '\u{e0fff}'),
+    ];
+    let holds = |c: char| file_name_holds(&format!("a{c}b"));
+    let refused = |c: char| ranges.iter().any(|(from, to)| (*from..=*to).contains(&c));
+    for (from, to) in ranges {
+        let (before, after) = (u32::from(from).checked_sub(1), u32::from(to) + 1);
+        for c in [Some(u32::from(from)), Some(u32::from(to)), before, Some(after)] {
+            let Some(c) = c.and_then(char::from_u32) else {
+                continue;
+            };
+            if !r#"/\:*?"<>|."#.contains(c) {
+                assert_eq!(holds(c), !refused(c), "U+{:04X}", u32::from(c));
+            }
+        }
+    }
+    // The specification gives the same ones.
+    for spec in [
+        include_str!("../../docs/SPEC.md"),
+        include_str!("../../docs/SPEC.es.md"),
+    ] {
+        for end in ranges.iter().flat_map(|(from, to)| [from, to]) {
+            let written = format!("U+{:04X}", u32::from(*end));
+            assert!(spec.contains(&written), "{written}");
+        }
+    }
+}
+
+/// `serde_json` does not read more than 127 levels, so without a limit a statement could be
+/// written that nobody can read.
+#[test]
+fn details_have_a_limit_of_depth() {
+    let ending_in = |levels: usize, last: Value| {
+        let inside = (2..levels).fold(last, |inside, _| json!([inside]));
+        Statement::new(
+            "p",
+            vec![file("a", "x")],
+            Map::from_iter([("k".to_string(), inside)]),
+        )
+    };
+    let nested = |levels: usize| ending_in(levels, json!([1]));
+    let deepest = nested(MAX_DEPTH).unwrap();
+    let text = deepest.to_value().to_string();
+    assert_eq!(
+        Statement::from_value(&serde_json::from_str(&text).unwrap()),
+        Ok(deepest)
+    );
+    assert_eq!(nested(MAX_DEPTH + 1), Err(StatementError::Details));
+    assert_eq!(nested(1000), Err(StatementError::Details));
+    // One more level is one more, also when there is nothing in it.
+    for last in [json!([]), json!({}), json!({ "a": 1 })] {
+        assert!(ending_in(MAX_DEPTH, last.clone()).is_ok());
+        assert_eq!(ending_in(MAX_DEPTH + 1, last), Err(StatementError::Details));
     }
 }
 
@@ -218,7 +308,7 @@ fn a_file_is_checked_by_name_and_content() {
         }
     }
     let error = signed.check("a.txt", Broken).unwrap_err();
-    assert!(matches!(&error, FileError::Read(e) if e.to_string() == "no disk"));
+    assert!(matches!(&error, FileError::Read(n, e) if n == "a.txt" && e.to_string() == "no disk"));
     assert!(std::error::Error::source(&error).is_some());
 }
 
@@ -233,7 +323,8 @@ fn an_error_never_repeats_hostile_text_as_it_came() {
         StatementError::FileHash(hostile.clone()).to_string(),
         StatementError::FileOrder(hostile.clone()).to_string(),
         FileError::NotListed(hostile.clone()).to_string(),
-        FileError::Different(hostile).to_string(),
+        FileError::Different(hostile.clone()).to_string(),
+        FileError::Read(hostile, io::Error::other("no disk")).to_string(),
     ] {
         assert!(error.contains("[2J"), "{}", error.len());
         assert!(!error.contains(['\u{1b}', '\n', '\u{202e}']));

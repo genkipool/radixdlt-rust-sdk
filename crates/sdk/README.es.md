@@ -8,10 +8,10 @@ necesitas.
 
 ```toml
 # Verificar pruebas ROLA (por defecto):
-radixdlt-sdk = "0.1"
+radixdlt-sdk = "0.3"
 
 # Construir/enviar transacciones + gestionar claves:
-radixdlt-sdk = { version = "0.1", features = ["full"] }
+radixdlt-sdk = { version = "0.3", features = ["full"] }
 ```
 
 ## Features

@@ -8,7 +8,7 @@ imprime y nunca termina el proceso.
 
 ```toml
 [dependencies]
-radixdlt-keystore = "0.1"
+radixdlt-keystore = "0.3"
 ```
 
 ```rust

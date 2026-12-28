@@ -8,7 +8,7 @@ challenge and that the public key derives to the claimed account.
 
 ```toml
 [dependencies]
-radixdlt-rola = "0.1"
+radixdlt-rola = "0.3"
 ```
 
 ```rust

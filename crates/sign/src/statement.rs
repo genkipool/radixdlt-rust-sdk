@@ -28,6 +28,8 @@ pub const MAX_FILES: usize = 256;
 pub const MAX_NAME: usize = 200;
 /// The most bytes [`Statement::details`] takes as canonical JSON.
 pub const MAX_DETAILS: usize = 16 * 1024;
+/// The most objects and lists one inside another in [`Statement::details`], counting itself.
+pub const MAX_DEPTH: usize = 64;
 
 /// A file a statement lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,14 +67,14 @@ pub enum StatementError {
     FileOrder(String),
     /// There are more than [`crate::MAX_SIGNATURES`] signatures.
     SignatureCount(usize),
-    /// The details are longer than [`MAX_DETAILS`] or hold a number that is not an integer from
-    /// -(2^53 - 1) to 2^53 - 1, those that every language reads exactly.
+    /// The details are longer than [`MAX_DETAILS`], deeper than [`MAX_DEPTH`], or hold a number that
+    /// is not an integer from -(2^53 - 1) to 2^53 - 1, those that every language reads exactly.
     Details,
 }
 
 /// `text` as it is safe to print. It comes from a file nobody has checked yet, so what would give
 /// orders to the terminal is escaped and what is too long is cut.
-fn shown(text: &str) -> String {
+pub(crate) fn shown(text: &str) -> String {
     text.chars().take(MAX_NAME).flat_map(char::escape_debug).collect()
 }
 
@@ -117,8 +119,8 @@ impl std::fmt::Display for StatementError {
             ),
             StatementError::Details => tr!(
                 lang,
-                format!("the details take more than {MAX_DETAILS} bytes or hold a number that is too large or has decimals"),
-                format!("los detalles ocupan más de {MAX_DETAILS} bytes o tienen un número con decimales o demasiado grande")
+                format!("the details take more than {MAX_DETAILS} bytes, have more than {MAX_DEPTH} objects or lists one inside another, or hold a number that is not a whole one or is too large"),
+                format!("los detalles ocupan más de {MAX_DETAILS} bytes, tienen más de {MAX_DEPTH} objetos o listas unos dentro de otros, o llevan un número que no es entero o es demasiado grande")
             ),
         };
         f.write_str(&msg)
@@ -135,8 +137,8 @@ pub enum FileError {
     NotListed(String),
     /// The file's content is not what was signed.
     Different(String),
-    /// The file could not be read.
-    Read(io::Error),
+    /// The file, which is given, could not be read.
+    Read(String, io::Error),
 }
 
 impl std::fmt::Display for FileError {
@@ -153,10 +155,10 @@ impl std::fmt::Display for FileError {
                 format!("the content of «{}» is not what was signed", shown(n)),
                 format!("el contenido de «{}» no es el que se firmó", shown(n))
             ),
-            FileError::Read(e) => tr!(
+            FileError::Read(n, e) => tr!(
                 lang,
-                format!("the file cannot be read: {e}"),
-                format!("no se puede leer el fichero: {e}")
+                format!("«{}» cannot be read: {e}", shown(n)),
+                format!("no se puede leer «{}»: {e}", shown(n))
             ),
         };
         f.write_str(&msg)
@@ -166,7 +168,7 @@ impl std::fmt::Display for FileError {
 impl std::error::Error for FileError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            FileError::Read(e) => Some(e),
+            FileError::Read(_, e) => Some(e),
             _ => None,
         }
     }
@@ -185,7 +187,8 @@ pub fn purpose_holds(text: &str) -> bool {
 
 /// Whether `name` can be a file of a statement: names joined by `/`, at most [`MAX_NAME`] bytes in
 /// all, that every system can write as they are. So it never leaves the folder it is joined to, it
-/// is never a device of Windows, and it is never shown as another name.
+/// is never a device of Windows, and it hides no character. Two names can still look the same, with
+/// letters of different alphabets.
 #[must_use]
 pub fn file_name_holds(name: &str) -> bool {
     name.len() <= MAX_NAME
@@ -199,9 +202,39 @@ pub fn file_name_holds(name: &str) -> bool {
         })
 }
 
-/// Characters that are not seen, or that change the order in which the others are seen.
+/// Characters that are not seen, or that change the order in which the others are seen: those that
+/// Unicode calls `Default_Ignorable_Code_Point`, the line separators and the annotation marks.
 fn is_unseen(c: char) -> bool {
-    matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'..='\u{1160}'
+            | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fffb}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
+/// Whether `value` has at most `levels` objects and lists one inside another.
+fn fits_in(value: &Value, levels: usize) -> bool {
+    let inside = levels.checked_sub(1);
+    match value {
+        Value::Object(map) => inside.is_some_and(|left| map.values().all(|value| fits_in(value, left))),
+        Value::Array(items) => inside.is_some_and(|left| items.iter().all(|value| fits_in(value, left))),
+        _ => true,
+    }
 }
 
 /// Whether Windows opens a device, and not a file, for this name: `NUL`, and `nul.txt` too.
@@ -210,7 +243,7 @@ fn is_device(part: &str) -> bool {
         .split('.')
         .next()
         .unwrap_or(part)
-        .trim_end()
+        .trim_end_matches(' ')
         .to_ascii_uppercase();
     let port = stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"));
     matches!(
@@ -265,7 +298,10 @@ impl Statement {
             before = Some(&file.name);
         }
         let details = Value::Object(details);
-        if canonical_json(&details).is_none_or(|text| text.len() > MAX_DETAILS) {
+        // First the depth: what follows goes down all of it.
+        if !fits_in(&details, MAX_DEPTH)
+            || canonical_json(&details).is_none_or(|text| text.len() > MAX_DETAILS)
+        {
             return Err(StatementError::Details);
         }
         let text = canonical_json(&value_of(purpose, &files, &details)).ok_or(StatementError::Details)?;
@@ -340,7 +376,9 @@ impl Statement {
 
     /// Checks that `content` is the file that was signed as `name`.
     ///
-    /// This says nothing about who signed: [`crate::SignedStatement::verify`] does.
+    /// This says nothing about who signed: [`crate::SignedStatement::verify`] does. Use the same
+    /// copy that was checked, in a folder where only this program writes: a file that is opened again
+    /// by its path may have changed in between.
     ///
     /// # Errors
     /// [`FileError`] when it is not, or when it cannot be read.
@@ -350,7 +388,7 @@ impl Statement {
             .iter()
             .find(|file| file.name == name)
             .ok_or_else(|| FileError::NotListed(name.to_string()))?;
-        if sha256_hex(content).map_err(FileError::Read)? == file.sha256 {
+        if sha256_hex(content).map_err(|e| FileError::Read(name.to_string(), e))? == file.sha256 {
             Ok(())
         } else {
             Err(FileError::Different(name.to_string()))

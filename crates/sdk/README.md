@@ -7,10 +7,10 @@ feature flags so you can depend on one crate and opt into exactly what you need.
 
 ```toml
 # Verify ROLA proofs (default):
-radixdlt-sdk = "0.1"
+radixdlt-sdk = "0.3"
 
 # Build/send transactions + manage keys:
-radixdlt-sdk = { version = "0.1", features = ["full"] }
+radixdlt-sdk = { version = "0.3", features = ["full"] }
 ```
 
 ## Features

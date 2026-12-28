@@ -41,7 +41,7 @@ Estas cinco claves y ninguna más. Una declaración que incumple una regla se re
 | `kind` | `radixdlt-sign` |
 | `purpose` | Para qué es la firma: una letra minúscula y después minúsculas, cifras o guiones; 64 caracteres como máximo |
 | `files` | De 1 a 256 objetos con `name` y `sha256` y nada más, en el orden de los bytes de `name`, sin nombres repetidos |
-| `details` | Un objeto con lo demás que tenga que cubrir la firma, o `{}`; 16 384 bytes como máximo en JSON canónico |
+| `details` | Un objeto con lo demás que tenga que cubrir la firma, o `{}`; 16 384 bytes como máximo en JSON canónico, y 64 objetos o listas como máximo unos dentro de otros, contando el propio `details` |
 
 `name` es el nombre de un fichero, o una ruta con `/` dentro de la carpeta de los ficheros. Ocupa 200
 bytes como máximo en UTF-8. Cada una de sus partes, entre una `/` y la siguiente, cumple estas reglas:
@@ -49,9 +49,11 @@ bytes como máximo en UTF-8. Cada una de sus partes, entre una `/` y la siguient
 - no está vacía, no empieza por un punto y no acaba en un punto ni en un espacio;
 - no lleva ninguno de estos caracteres: `\ : * ? " < > |`;
 - no lleva caracteres de control (de U+0000 a U+001F y de U+007F a U+009F), ni los que no se ven o cambian
-  el orden del texto: U+061C, de U+200B a U+200F, de U+2028 a U+202E, de U+2060 a U+206F y U+FEFF;
-- no es un dispositivo de Windows. Toma el texto que va antes del primer punto, sin los espacios del
-  final: no es `CON`, `PRN`, `AUX`, `NUL`, `CONIN$` ni `CONOUT$`, ni `COM` o `LPT` seguido de una cifra o
+  el orden del texto: U+00AD, U+034F, U+061C, de U+115F a U+1160, de U+17B4 a U+17B5, de U+180B a U+180F,
+  de U+200B a U+200F, de U+2028 a U+202E, de U+2060 a U+206F, U+3164, de U+FE00 a U+FE0F, U+FEFF, U+FFA0, de
+  U+FFF0 a U+FFFB, de U+1BCA0 a U+1BCA3, de U+1D173 a U+1D17A y de U+E0000 a U+E0FFF;
+- no es un dispositivo de Windows. Toma el texto que va antes del primer punto, sin los espacios (U+0020)
+  del final: no es `CON`, `PRN`, `AUX`, `NUL`, `CONIN$` ni `CONOUT$`, ni `COM` o `LPT` seguido de una cifra o
   de `¹`, `²` o `³`, en mayúsculas o en minúsculas.
 
 `sha256` son 64 caracteres hexadecimales en minúsculas.
@@ -65,15 +67,20 @@ huella = SHA-256( "radixdlt-sign/v1|" seguido de la declaración en JSON canóni
 El JSON canónico es el texto JSON sin espacios ni saltos de línea, en UTF-8, donde:
 
 - las claves de cada objeto van en el orden de sus unidades UTF-16, el orden de `sort()` en JavaScript;
-- los textos se escapan como lo hace `JSON.stringify`;
+- los textos se escapan como lo hace `JSON.stringify`. Un texto con medio par sustituto, como `"\ud800"`,
+  se rechaza;
 - los números son enteros de -9 007 199 254 740 991 a 9 007 199 254 740 991, los que JavaScript lee sin
   redondear. Uno fuera de esos límites, o escrito con decimales o con exponente, se rechaza. Un cero con
-  signo menos, como `-0`, se escribe `0`.
+  signo menos, como `-0` o `-0.0`, también se rechaza.
+
+Algunos lectores de JSON no conservan cómo estaba escrito un número: `JSON.parse` convierte `1.0` en `1`, y
+`serde_json` con su opción `arbitrary_precision` convierte `-0` en `0`. Un programa que los use acepta el
+fichero, y la huella es la de `1` o la de `0`.
 
 Si un objeto del fichero repite una clave, cuenta la última, como en `JSON.parse`.
 
-La huella, en hexadecimal, es el desafío de una prueba de cuenta ROLA. Los bytes que firma con ella la
-billetera están en la [especificación de ROLA](../../rola/docs/SPEC.es.md).
+La huella, en hexadecimal, es el desafío de una prueba de cuenta ROLA. Los bytes que firma la billetera
+para esa huella están en la [especificación de ROLA](../../rola/docs/SPEC.es.md).
 
 Para calcular la huella del fichero de ejemplo sin esta biblioteca:
 
@@ -87,8 +94,9 @@ ASCII, y acepta números con decimales.
 
 ## 4. Las firmas
 
-64 como máximo, contando las que se ignoran; un fichero con más se rechaza. Cada una es la respuesta de una billetera para una cuenta, con la dApp y el origen para
-los que se pidió. `publicKey` y `signature` van en hexadecimal.
+64 como máximo, contando las que se ignoran; un fichero con más se rechaza. Cada una es la respuesta de una
+billetera para una cuenta, con la dApp y el origen para los que se pidió. `publicKey` y `signature` van en
+hexadecimal, en mayúsculas o en minúsculas. Las demás claves de una firma o de su `proof` se ignoran.
 
 Una firma con otra `curve`, o a la que le falta un valor, se ignora y no cuenta. Así, una versión
 posterior puede añadir otras clases de firma sin que dejen de funcionar los programas que leen esta.
@@ -106,7 +114,12 @@ La declaración firmada se acepta si se cumple todo esto:
    dApp y su origen son los de la lista, la prueba ROLA es correcta para la huella, y la dirección de la
    cuenta en esa red es la que da su clave pública. Las cuentas de dos listas no se suman.
 
-Después, cada fichero tiene que tener el SHA-256 que la declaración da para su nombre.
+La dirección de una clave pública es la codificación bech32m de 30 bytes: `0x51` y los 29 últimos bytes del
+Blake2b-256 de la clave pública. Su prefijo es `account_rdx` en Mainnet (red 1) y `account_tdx_2_` en
+Stokenet (red 2).
+
+Que la declaración se acepte no dice nada todavía de los ficheros recibidos: antes de usar cada fichero,
+comprueba que tiene el SHA-256 que la declaración da para su nombre.
 
 ## 6. Versiones de un programa
 

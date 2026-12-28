@@ -12,7 +12,7 @@ ambos hablen exactamente el mismo JSON.
 
 ```toml
 [dependencies]
-radixdlt-connect-types = "0.1"
+radixdlt-connect-types = "0.3"
 ```
 
 - **Lado dApp** — construye peticiones, parsea respuestas: `account_proof_request`,

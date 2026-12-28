@@ -32,10 +32,10 @@ off-ledger primitives that, until now, only existed in JavaScript/TypeScript. Bu
 
 ```toml
 # Verify ROLA proofs (log in with Radix):
-radixdlt-sdk = "0.1"            # default feature: rola
+radixdlt-sdk = "0.3"            # default feature: rola
 
 # Build and send transactions + manage keys:
-radixdlt-sdk = { version = "0.1", features = ["full"] }
+radixdlt-sdk = { version = "0.3", features = ["full"] }
 ```
 
 ## Design notes

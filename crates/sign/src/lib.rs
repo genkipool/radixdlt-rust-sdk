@@ -14,8 +14,12 @@
 //! [`release`] does this for software releases, and adds the rule against going back to an older
 //! version. [`seal`] reads the certificates that Radix Seal writes (`.radixsig.json`).
 //!
-//! Everything is checked offline. The key must be the one the account's address derives from: an
-//! account whose owner keys were changed on the ledger cannot sign here.
+//! # The key of the account
+//!
+//! Everything is checked offline, and only with the key that the account's address derives from.
+//! **Changing the keys of the account on the ledger does not cancel that one**: it is still accepted
+//! here, and the new ones never are. If it is stolen, take the account out of [`Trust`] and publish
+//! that change.
 //!
 //! # The origin
 //!
@@ -41,8 +45,10 @@ mod signed;
 mod statement;
 
 pub use hash::sha256_hex;
-pub use signed::{Refusal, Signature, SignedStatement, Trust, Verified, MAX_SIGNATURES};
+pub use signed::{
+    ExplainedSignature, Refusal, Signature, SignatureState, SignedStatement, Trust, Verified, MAX_SIGNATURES,
+};
 pub use statement::{
-    file_name_holds, purpose_holds, FileError, SignedFile, Statement, StatementError, MAX_DETAILS, MAX_FILES,
-    MAX_NAME,
+    file_name_holds, purpose_holds, FileError, SignedFile, Statement, StatementError, MAX_DEPTH, MAX_DETAILS,
+    MAX_FILES, MAX_NAME,
 };
