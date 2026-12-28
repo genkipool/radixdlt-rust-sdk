@@ -63,7 +63,7 @@ fn signed_release() -> TempDir {
         signature: hex::encode(key.sign(&message).to_bytes()),
     };
     let signed = SignedStatement::new(statement, vec![signature]).unwrap();
-    write_signed(folder.path(), &signed).unwrap();
+    write_signed(folder.path(), &signed, false).unwrap();
     folder
 }
 
@@ -79,6 +79,8 @@ fn verify_ends_with_an_error_unless_everything_matches() {
     assert!(!verify("--purpose release --release 1.2.3").0);
     assert!(!verify("--release 1.2.3").0);
     assert!(!verify("--product another").0);
+    let (ok, text) = verify("--product example --release 1.2");
+    assert!(!ok && text.contains("«1.2»"), "{text}");
     assert!(!verify("--purpose document").0);
     assert!(!run(folder.path(), "verify --trust trust.json").0);
     std::fs::write(folder.path().join("a.txt"), "changed").unwrap();
@@ -97,15 +99,31 @@ fn a_signature_of_an_unknown_kind_is_named_in_the_error() {
 }
 
 #[test]
+fn a_refusal_says_what_is_wrong_with_each_signature() {
+    let folder = signed_release();
+    let signer = account(&SigningKey::from_bytes(&[7; 32]));
+    let other = account(&SigningKey::from_bytes(&[8; 32]));
+    let list = json!({ "network": 2, "dapp": signer, "origin": ORIGIN, "accounts": [other] });
+    trust(folder.path(), &list);
+    let (ok, text) = run(folder.path(), "verify --trust trust.json --product example");
+    assert!(
+        !ok && text.contains(&format!("{signer}: not a trusted account")),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_list_that_nobody_could_sign_for_is_refused() {
     let folder = signed_release();
     let good = account(&SigningKey::from_bytes(&[7; 32]));
     let mainnet = "account_rdx128y6j78mt0aqv6372evz28hrxp8mn06ccddkr7xppc88hyvynvjdwr";
+    let not_an_account = "resource_tdx_2_1tknxxxxxxxxxradxrdxxxxxxxxx009923554798xxxxxxxxxtfd2jc";
     for (network, dapp, accounts, says) in [
         (3, good.as_str(), vec![good.as_str()], "network 3"),
         (2, good.as_str(), vec![], "is empty"),
         (2, good.as_str(), vec![mainnet], mainnet),
         (2, mainnet, vec![good.as_str()], mainnet),
+        (2, good.as_str(), vec![not_an_account], not_an_account),
     ] {
         trust(
             folder.path(),
@@ -148,10 +166,22 @@ fn signing_says_what_is_wrong_before_asking_the_phone() {
     let ask = "files --purpose document --replace";
     assert!(sign(ask).contains("mine, other"));
     assert!(sign(&format!("{ask} --phone nobody")).contains("«nobody»"));
+    let (ok, text) = run(folder.path(), "unpair --name nobody");
+    assert!(!ok && text.contains("«nobody»"), "{text}");
     let escaped = sign(&format!("{ask} --phone \u{1b}[2J"));
     assert!(escaped.contains("«\\u{1b}[2J»"), "{escaped}");
     std::fs::write(&kept, "{").unwrap();
     assert!(sign(ask).contains("delete it"));
+}
+
+#[test]
+fn a_signature_written_while_the_phone_was_asked_is_not_lost() {
+    let folder = signed_release();
+    let text = std::fs::read_to_string(folder.path().join("signed.json")).unwrap();
+    let signed = SignedStatement::from_value(&serde_json::from_str(&text).unwrap()).unwrap();
+    let refused = write_signed(folder.path(), &signed, false).unwrap_err();
+    assert!(refused.contains("--replace"), "{refused}");
+    write_signed(folder.path(), &signed, true).unwrap();
 }
 
 #[cfg(unix)]
@@ -163,7 +193,7 @@ fn a_file_that_cannot_be_written_leaves_nothing_behind() {
     let to = folder.path().join("to");
     std::fs::create_dir_all(to.join("signed.json")).unwrap();
     std::fs::copy(folder.path().join("a.txt"), to.join("a.txt")).unwrap();
-    let refused = write_signed(&to, &signed).unwrap_err();
+    let refused = write_signed(&to, &signed, true).unwrap_err();
     assert!(refused.contains("signed.json"), "{refused}");
     assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2);
 }

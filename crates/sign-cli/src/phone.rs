@@ -75,9 +75,9 @@ pub async fn pair(
     save(state_path, &state)
 }
 
-/// Removes the phone called `name` from this computer, and tells its Radix Wallet, which then removes
-/// the connector too. Whether it was told within `wait`: in a phone that cannot be reached, somebody
-/// has to remove it. `known` is called once the phone is known and before it is told.
+/// Removes the phone called `name` from this computer, and tells its Radix Wallet. Whether the
+/// phone received it within `wait`: the official wallet receives it and keeps the connector, so somebody
+/// has to remove it there. `known` is called once the phone is known and before it is told.
 ///
 /// # Errors
 /// Why it was not removed, for a person to read.

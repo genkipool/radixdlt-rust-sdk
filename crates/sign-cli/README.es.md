@@ -11,8 +11,10 @@ Es el programa de línea de comandos de [`radixdlt-sign`](../sign). El formato d
 ## Instalar
 
 ```sh
-cargo install --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign-cli
+cargo install --locked --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign-cli
 ```
+
+Para instalarlo hace falta Rust 1.91 o posterior.
 
 ## Firmar
 
@@ -39,8 +41,8 @@ cargo install --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign
    - `dapp` es tu [definición de dApp](https://docs.radixdlt.com/docs/dapp-definition-setup/) (en inglés): la
      cuenta que representa a tu proyecto en el ledger.
    - `origin` es el sitio web de tu proyecto. La definición de dApp tiene que nombrar el sitio web en
-     `claimed_websites`, y el sitio web tiene que nombrar la cuenta en su `/.well-known/radix.json`. Si falta
-     una de las dos cosas, la billetera no firma.
+     `claimed_websites`, y el sitio web tiene que nombrar la definición de dApp en su
+     `/.well-known/radix.json`. Si falta una de las dos cosas, la billetera no firma.
    - `accounts` son las cuentas que pueden firmar. Cada una necesita una clave Ed25519: la tienen todas las
      cuentas creadas en la Radix Wallet, pero no las que vienen de la red Olympia.
 
@@ -89,8 +91,8 @@ Para dejar de usar un móvil, o si lo pierdes:
 radix-sign unpair
 ```
 
-Si el móvil tiene abierta su Radix Wallet, el conector se quita también allí. Si no, quítalo allí a mano, en
-Settings → Linked Connectors.
+Esta orden quita el móvil de este equipo. Si aún tienes el móvil, quita también el conector en su Radix Wallet, en
+Settings → Linked Connectors: la billetera oficial no lo quita por sí sola.
 
 Para enlazar varios móviles, ponle un nombre a cada uno con `radix-sign pair --name NOMBRE`. Después,
 `--phone NOMBRE` dice cuál tiene que firmar, y `radix-sign unpair --name NOMBRE` lo quita.

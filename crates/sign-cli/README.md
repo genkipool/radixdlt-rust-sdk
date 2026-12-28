@@ -11,8 +11,10 @@ It is the command-line program of [`radixdlt-sign`](../sign). The format of the 
 ## Install
 
 ```sh
-cargo install --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign-cli
+cargo install --locked --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign-cli
 ```
+
+The installation needs Rust 1.91 or later.
 
 ## Sign
 
@@ -39,8 +41,8 @@ cargo install --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign
    - `dapp` is your [dApp definition](https://docs.radixdlt.com/docs/dapp-definition-setup/): the account
      that stands for your project on the ledger.
    - `origin` is the website of your project. The dApp definition has to name the website in
-     `claimed_websites`, and the website has to name the account in its `/.well-known/radix.json`. If either
-     is missing, the wallet does not sign.
+     `claimed_websites`, and the website has to name the dApp definition in its `/.well-known/radix.json`. If
+     either is missing, the wallet does not sign.
    - `accounts` are the accounts that may sign. Each one needs an Ed25519 key, which every account created in
      the Radix Wallet has; those that come from the Olympia network do not.
 
@@ -89,8 +91,8 @@ To stop using a phone, or if you lose it:
 radix-sign unpair
 ```
 
-If the phone has its Radix Wallet open, the connector is removed there too. Otherwise, remove it there by hand,
-in Settings → Linked Connectors.
+This removes the phone from this computer. If you still have the phone, remove the connector in its Radix Wallet
+too, in Settings → Linked Connectors: the official wallet does not remove it by itself.
 
 To pair several phones, give each one a name with `radix-sign pair --name NAME`. Then `--phone NAME` says
 which one has to sign, and `radix-sign unpair --name NAME` removes it.

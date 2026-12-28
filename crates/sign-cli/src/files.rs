@@ -158,10 +158,12 @@ pub fn may_write(folder: &Path, replace: bool) -> Result<(), String> {
 /// Writes `signed` in `folder`, all at once: a file cut short is never left there.
 ///
 /// # Errors
-/// When it cannot be written, or when one of its files is no longer the one signed: it may have
-/// changed while the phone was asked.
-pub fn write_signed(folder: &Path, signed: &SignedStatement) -> Result<PathBuf, String> {
+/// When it cannot be written, when one of its files is no longer the one signed, or when
+/// [`may_write`] refuses: files may have changed, or another signature been written, while the phone
+/// was asked.
+pub fn write_signed(folder: &Path, signed: &SignedStatement, replace: bool) -> Result<PathBuf, String> {
     check_files(folder, signed.statement())?;
+    may_write(folder, replace)?;
     let path = folder.join(SIGNED);
     let part = folder.join(format!(".{SIGNED}.{}", std::process::id()));
     let written = File::create(&part)

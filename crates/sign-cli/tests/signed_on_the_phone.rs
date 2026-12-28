@@ -107,7 +107,7 @@ impl Setup {
         let statement = release.statement(files).unwrap();
         let signed = sign(&self.connector, &state, None, statement, trust, || ()).await;
         running.close().await;
-        write_signed(&folder, &signed?)
+        write_signed(&folder, &signed?, false)
     }
 }
 

@@ -10,7 +10,8 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/genkipool/radixdlt-rust-sdk"
 authors = ["Luis Alberto Reoyo Bolaños <68571366+genkipool@users.noreply.github.com>"]
-rust-version = "1.87"
+# What `radixdlt-connect-iroh` requires.
+rust-version = "1.91"
 keywords = ["radix", "radixdlt", "radix-connect", "iroh", "webrtc"]
 categories = ["cryptography::cryptocurrencies", "network-programming"]
 readme = "README.md"

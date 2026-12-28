@@ -9,6 +9,8 @@ minor versions may contain breaking changes.
 
 ### Changed
 
+- `radixdlt-connect-auto` and `radixdlt-connector-mcp` declare Rust 1.91, which `radixdlt-connect-iroh` already
+  required.
 - **`radixdlt-address` no longer depends on `radix-common`** (nor, through it, on `sbor`,
   `ed25519-dalek` 2 and `curve25519-dalek` 4.1.3, RUSTSEC-2026-0620). It is written from the
   public address format — an entity type byte and 29 bytes, bech32m (BIP-350) with a

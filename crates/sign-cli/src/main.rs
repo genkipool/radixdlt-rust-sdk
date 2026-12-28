@@ -266,8 +266,8 @@ fn unpair(name: &str) -> Result<(), String> {
                 "{}",
                 tr!(
                     lang,
-                    "If you have the phone, open its Radix Wallet: the connector is removed there too.",
-                    "Si tienes el móvil, abre su Radix Wallet: el conector se quita también allí."
+                    "If you have the phone, open its Radix Wallet. Telling it takes 20 seconds at most.",
+                    "Si tienes el móvil, abre su Radix Wallet. Avisarle lleva 20 segundos como mucho."
                 )
             );
         })
@@ -276,7 +276,7 @@ fn unpair(name: &str) -> Result<(), String> {
     println!(
         "{}",
         match told {
-            true => tr!(lang, format!("Removed: {name}"), format!("Quitado: {name}")),
+            true => tr!(lang, format!("Removed from this computer: {name}. If its Radix Wallet still shows the connector, remove it there (Settings › Linked Connectors)."), format!("Quitado de este equipo: {name}. Si su Radix Wallet aún muestra el conector, quítalo allí (Settings › Linked Connectors).")),
             false => tr!(
                 lang,
                 format!("Removed from this computer: {name}. The phone did not answer: if you still have it, remove the connector in its Radix Wallet (Settings › Linked Connectors)."),
@@ -312,7 +312,7 @@ fn run_sign(
         })
         .await
     })?;
-    let path = files::write_signed(&folder, &signed)?;
+    let path = files::write_signed(&folder, &signed, sign.replace)?;
     println!(
         "{}",
         tr!(
