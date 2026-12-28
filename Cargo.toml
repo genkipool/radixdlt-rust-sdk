@@ -8,6 +8,7 @@ members = [
     "crates/gateway-tx",
     "crates/connect-types",
     "crates/gate",
+    "crates/sign",
     "crates/sdk",
 ]
 
@@ -104,6 +105,7 @@ radixdlt-keystore = { path = "crates/keystore", version = "0.3.0" }
 radixdlt-gateway-tx = { path = "crates/gateway-tx", version = "0.3.0" }
 radixdlt-connect-types = { path = "crates/connect-types", version = "0.3.0" }
 radixdlt-gate = { path = "crates/gate", version = "0.3.0" }
+radixdlt-sign = { path = "crates/sign", version = "0.3.0" }
 
 [profile.release]
 opt-level = 3

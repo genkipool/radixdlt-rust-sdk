@@ -1,0 +1,323 @@
+{
+ "dapp": "account_tdx_2_12yf9gd53yfep7a669fv2t3wm7nz9zeezwd04n02a433ker8vza6rhe",
+ "origin": "https://seal.example.test",
+ "document": "Contrato de prueba: año 2026, 10 €\n",
+ "cases": [
+  {
+   "name": "one signer",
+   "challenge": "8e3bfc2dae381e301c1d6b28cf76a3ee1f103e9d132ff0f85db914c36add8c55",
+   "verdicts": [
+    true
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "Conforme\nsalvo error 😀",
+     "disclosure": "none",
+     "email": false,
+     "signers": [],
+     "timestamp": "2026-12-28T09:59:00.000Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",
+       "signature": "a14fd5e0ac1f99e4692b611afe011b6fccd4def9181465382be6725b3723d1d5beada9637685d2441e19f2be4ac3d0536939705b0effb5088ad071a188e67801",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null
+   }
+  },
+  {
+   "name": "two signers, both signed",
+   "challenge": "d0d5688e932eb4c5dc3f68375bd8b8825d151e6f6b6bea128416f5abd7b34c86",
+   "verdicts": [
+    true,
+    true
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "Conforme\nsalvo error 😀",
+     "disclosure": "none",
+     "email": false,
+     "signers": [
+      "account_tdx_2_128r55al27sugjd0ae957whfempdmg864cmw5xvk6wlapl3a4004mrc",
+      "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs"
+     ],
+     "timestamp": "2026-12-28T09:59:00.000Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",
+       "signature": "f9693c978385f51807b4e9093a9319eb882b22bcebb9c878d326a6d02183f2fe89277069ef43602f5af25e1793ab9811f2f17bc30b6fe1b5e41b4c1e80394006",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     },
+     {
+      "signerAccount": "account_tdx_2_128r55al27sugjd0ae957whfempdmg864cmw5xvk6wlapl3a4004mrc",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d",
+       "signature": "bb176bc005da8be6eaf6eb19fcccde715c81e2810401c1b0012f76d57fe0dbdf470fd71a17a9223e6f2162d150f8d30869438fdd83b29d0562b35f4c71698703",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null
+   }
+  },
+  {
+   "name": "two signers, one signed",
+   "challenge": "d0d5688e932eb4c5dc3f68375bd8b8825d151e6f6b6bea128416f5abd7b34c86",
+   "verdicts": [
+    true
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "Conforme\nsalvo error 😀",
+     "disclosure": "none",
+     "email": false,
+     "signers": [
+      "account_tdx_2_128r55al27sugjd0ae957whfempdmg864cmw5xvk6wlapl3a4004mrc",
+      "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs"
+     ],
+     "timestamp": "2026-12-28T09:59:00.000Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",
+       "signature": "f9693c978385f51807b4e9093a9319eb882b22bcebb9c878d326a6d02183f2fe89277069ef43602f5af25e1793ab9811f2f17bc30b6fe1b5e41b4c1e80394006",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null
+   }
+  },
+  {
+   "name": "message changed after signing",
+   "challenge": "514b8e020b61117478ad13d8400a3a28cc2765f01ac3d4e4004df0ad619a6bde",
+   "verdicts": [
+    false
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "Otra cosa",
+     "disclosure": "none",
+     "email": false,
+     "signers": [],
+     "timestamp": "2026-12-28T09:59:00.000Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",
+       "signature": "a14fd5e0ac1f99e4692b611afe011b6fccd4def9181465382be6725b3723d1d5beada9637685d2441e19f2be4ac3d0536939705b0effb5088ad071a188e67801",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null
+   }
+  },
+  {
+   "name": "signed for another origin",
+   "challenge": "8e3bfc2dae381e301c1d6b28cf76a3ee1f103e9d132ff0f85db914c36add8c55",
+   "verdicts": [
+    false
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "Conforme\nsalvo error 😀",
+     "disclosure": "none",
+     "email": false,
+     "signers": [],
+     "timestamp": "2026-12-28T09:59:00.000Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",
+       "signature": "901505ade0c3a43229e6e9b0466ba49f7aa44ff1a5f05bb4286904106c4d9b371ad323709f17f10ca47bf14a0549a43d2f5a4efec05c48f8e3fd93983cb38c02",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null
+   }
+  },
+  {
+   "name": "signed for another dApp",
+   "challenge": "8e3bfc2dae381e301c1d6b28cf76a3ee1f103e9d132ff0f85db914c36add8c55",
+   "verdicts": [
+    false
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "Conforme\nsalvo error 😀",
+     "disclosure": "none",
+     "email": false,
+     "signers": [],
+     "timestamp": "2026-12-28T09:59:00.000Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",
+       "signature": "05c92b25bba40e353c22a56c4ee954244d4f2a022e6487736340f6c5b6ecd6fcb2f1249f7328919237fb7673b5e9315a8fcfd6510bb3f085a4c9a34514be7005",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null
+   }
+  },
+  {
+   "name": "signed by the key of another account",
+   "challenge": "8e3bfc2dae381e301c1d6b28cf76a3ee1f103e9d132ff0f85db914c36add8c55",
+   "verdicts": [
+    false
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "Conforme\nsalvo error 😀",
+     "disclosure": "none",
+     "email": false,
+     "signers": [],
+     "timestamp": "2026-12-28T09:59:00.000Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": {
+       "publicKey": "0b513ad9b4924015ca0902ed079044d3ac5dbec2306f06948c10da8eb6e39f2d",
+       "signature": "581e54ca35879ea00cc4a04ee5b59ca1e54d5617bfd9bc164432310b9c77e9ef69f3fd6dcbb580e5cdf1cd1f9fcd1fec206c5a7a2913df807af1d411d12dce0c",
+       "curve": "curve25519"
+      },
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null
+   }
+  },
+  {
+   "name": "on the ledger",
+   "challenge": "c04c4b9ad71380edfc658741e7dd3d01a87a1f5d2544b71fd520d9a13201618e",
+   "verdicts": [
+    null
+   ],
+   "certificate": {
+    "payload": {
+     "v": 1,
+     "docHash": "5d513f0af9a74fd7bf85fc7817d40535eeb923623149c6a445540cba94a67476",
+     "hashAlg": "blake2b-256",
+     "fileName": "contrato ñ \"1\".txt",
+     "fileSize": 38,
+     "message": "",
+     "disclosure": "none",
+     "email": false,
+     "signers": [
+      "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs"
+     ],
+     "timestamp": "2026-12-28T07:55:29.604Z",
+     "networkId": 2,
+     "nonce": "abababababababababababababababababababababababababababababababab"
+    },
+    "signatures": [
+     {
+      "signerAccount": "account_tdx_2_12yuys0datz4t6mnd4aa5cpmwjccsjcp0w4zxuznwpjwz5ln5rc0xjs",
+      "disclosedName": null,
+      "disclosedEmail": null,
+      "proof": null,
+      "signedAt": "2026-12-28T10:00:00.000Z"
+     }
+    ],
+    "onChain": null,
+    "request": {
+     "networkId": 2,
+     "requestId": "request-1"
+    }
+   }
+  }
+ ]
+}

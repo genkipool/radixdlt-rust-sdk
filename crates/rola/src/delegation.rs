@@ -14,7 +14,7 @@ use radixdlt_address::{virtual_account_address, virtual_identity_address};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::canonical::canonical;
+use crate::canonical::canonical_json;
 use crate::signed::SignedError;
 
 /// What every certificate is prefixed with before hashing, so a certificate can never be taken
@@ -265,7 +265,7 @@ fn digest_of(certificate: &Value) -> Result<[u8; 32], SignedError> {
         .cloned()
         .ok_or_else(|| SignedError::Malformed("delegation: not an object".into()))?;
     body.remove("signatures");
-    let text = canonical(&Value::Object(body))
+    let text = canonical_json(&Value::Object(body))
         .ok_or_else(|| SignedError::Malformed("delegation: not canonical".into()))?;
     let mut hasher = Blake2b::<U32>::new();
     hasher.update(DOMAIN);

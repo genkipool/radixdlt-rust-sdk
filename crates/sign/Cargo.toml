@@ -1,0 +1,27 @@
+[package]
+name = "radixdlt-sign"
+description = "Files signed with a Radix Wallet, off the ledger and without fees: what is signed always says what the signature is for. Signed software releases on top."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+keywords = ["radix", "radixdlt", "signature", "release", "rola"]
+categories = ["cryptography::cryptocurrencies", "authentication"]
+readme = "README.md"
+
+[dependencies]
+radixdlt-i18n = { workspace = true }
+radixdlt-rola = { workspace = true }
+blake2 = { workspace = true }
+hex = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+radixdlt-address = { workspace = true }
+ed25519-dalek = { workspace = true }
+
+[lints]
+workspace = true

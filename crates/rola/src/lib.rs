@@ -36,6 +36,7 @@ mod canonical;
 pub mod delegation;
 mod signed;
 
+pub use canonical::canonical_json;
 pub use delegation::{issue, DelegateKind, Delegation, Issue, Subject};
 pub use signed::{verify_signed, Holder, Method, Request, SignedError, SignedProof};
 

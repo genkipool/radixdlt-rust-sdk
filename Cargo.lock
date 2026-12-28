@@ -1716,6 +1716,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "radixdlt-sign"
+version = "0.3.0"
+dependencies = [
+ "blake2",
+ "ed25519-dalek 3.0.0",
+ "hex",
+ "radixdlt-address",
+ "radixdlt-i18n",
+ "radixdlt-rola",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "rand"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
