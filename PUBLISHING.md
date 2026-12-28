@@ -81,4 +81,4 @@ the same Git repo — that is fine.)
   per-crate license files are optional.
 - After publishing, switch the application (`rust/crates/*`, `protosign`) from the
   `path = "../../../sdk/crates/*"` dependencies to the published versions
-  (`radixdlt-rola = "0.1"`, etc.).
+  (`radixdlt-rola = "0.3"`, etc.).

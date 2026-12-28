@@ -41,7 +41,7 @@ Estas cinco claves y ninguna más. Una declaración que incumple una regla se re
 | `kind` | `radixdlt-sign` |
 | `purpose` | Para qué es la firma: una letra minúscula y después minúsculas, cifras o guiones; 64 caracteres como máximo |
 | `files` | De 1 a 256 objetos con `name` y `sha256` y nada más, en el orden de los bytes de `name`, sin nombres repetidos |
-| `details` | Un objeto con lo demás que tenga que cubrir la firma, o `{}`; 16 384 bytes como máximo en JSON canónico, y 64 objetos o listas como máximo unos dentro de otros, contando el propio `details` |
+| `details` | Un objeto con lo demás que tenga que cubrir la firma, o `{}`; 16 384 bytes como máximo en JSON canónico, y 64 niveles como máximo de objetos o listas unos dentro de otros; el propio `details` es el primer nivel |
 
 `name` es el nombre de un fichero, o una ruta con `/` dentro de la carpeta de los ficheros. Ocupa 200
 bytes como máximo en UTF-8. Cada una de sus partes, entre una `/` y la siguiente, cumple estas reglas:
@@ -75,14 +75,15 @@ El JSON canónico es el texto JSON sin espacios ni saltos de línea, en UTF-8, d
 
 Algunos lectores de JSON no conservan cómo estaba escrito un número: `JSON.parse` convierte `1.0` en `1`, y
 `serde_json` con su opción `arbitrary_precision` convierte `-0` en `0`. Un programa que los use acepta el
-fichero, y la huella es la de `1` o la de `0`.
+fichero, y la huella es la de `1` o la de `0`. Esto no permite cambiar lo firmado: el programa usa el
+mismo valor que está en la huella.
 
 Si un objeto del fichero repite una clave, cuenta la última, como en `JSON.parse`.
 
 La huella, en hexadecimal, es el desafío de una prueba de cuenta ROLA. Los bytes que firma la billetera
 para esa huella están en la [especificación de ROLA](../../rola/docs/SPEC.es.md).
 
-Para calcular la huella del fichero de ejemplo sin esta biblioteca:
+Para calcular la huella del fichero de ejemplo sin esta biblioteca, desde la carpeta `crates/sign`:
 
 ```sh
 { printf 'radixdlt-sign/v1|'; jq -cSj .statement tests/vectors/release.json; } | sha256sum
@@ -98,13 +99,13 @@ ASCII, y acepta números con decimales.
 billetera para una cuenta, con la dApp y el origen para los que se pidió. `publicKey` y `signature` van en
 hexadecimal, en mayúsculas o en minúsculas. Las demás claves de una firma o de su `proof` se ignoran.
 
-Una firma con otra `curve`, o a la que le falta un valor, se ignora y no cuenta. Así, una versión
-posterior puede añadir otras clases de firma sin que dejen de funcionar los programas que leen esta.
+Una firma con otra `curve`, o a la que le falta un valor o lo lleva sin ser texto, se ignora y no cuenta.
+Así, una versión posterior puede añadir otras clases de firma sin que dejen de funcionar los programas que leen esta.
 
 ## 5. Cuándo se acepta
 
 Quien comprueba decide antes el propósito, y una o varias listas de cuentas de confianza. Cada lista
-tiene una red, una dApp, un origen y cuántas cuentas tienen que firmar.
+tiene una red, una dApp, un origen y cuántas cuentas tienen que firmar, al menos una.
 
 La declaración firmada se acepta si se cumple todo esto:
 

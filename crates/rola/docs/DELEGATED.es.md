@@ -34,7 +34,8 @@ digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canónico(certificado �
 ```
 
 Canónico: claves ordenadas por unidades UTF-16 (el `sort()` de JavaScript) a cualquier
-profundidad, sin espacios, cadenas escapadas como `JSON.stringify`, solo enteros.
+profundidad, sin espacios, cadenas escapadas como `JSON.stringify`, solo enteros, de
+-(2^53 - 1) a 2^53 - 1 (cualquier otro número hace que el certificado no sea válido).
 
 **Un certificado vale si y solo si**: tiene exactamente esos campos (se rechazan los
 desconocidos), `v = 1` y `alg = "p256"`; `rpId` ⇔ `webauthn` y `purposes` ⇔ `agent`; la clave es

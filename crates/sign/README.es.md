@@ -39,9 +39,10 @@ signed.statement().check("contract.pdf", file)?;       // y este es el fichero q
 ```
 
 Haz las dos comprobaciones: `verify` no mira los ficheros y `check` no mira quién firmó. Cuando `verify`
-rechaza, `signed.explain(&trust)` dice por qué no cuenta cada firma.
+rechaza, `signed.explain(&trust)` dice por qué no cuenta cada firma, y `signed.ignored()`, cuántas se han
+dejado fuera porque esta versión no sabe leerlas.
 
-`Trust` lleva las cuentas que aceptas, cuántas de ellas tienen que firmar, y la dApp y el
+`Trust` lleva la red, las cuentas que aceptas, cuántas de ellas tienen que firmar, y la dApp y el
 origen para los que firman.
 
 ## Versiones de un programa

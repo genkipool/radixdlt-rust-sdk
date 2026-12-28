@@ -36,6 +36,13 @@ fn a_signed_release_is_accepted_and_says_which_one_it_is() {
 }
 
 #[test]
+fn a_statement_for_another_purpose_is_not_read_as_a_release() {
+    let of = release().statement(files()).unwrap();
+    let other = Statement::new("document", files(), of.details().clone()).unwrap();
+    assert_eq!(Release::of(&other), Err(Refusal::Purpose("document".into())));
+}
+
+#[test]
 fn another_product_another_signer_or_another_purpose_is_refused() {
     let trusts = [trust(2, &[1], 1)];
     let good = signed(release().statement(files()).unwrap());

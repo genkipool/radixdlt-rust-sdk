@@ -215,7 +215,7 @@ pub struct Issue<'a> {
 /// zeroize themselves). The addresses are derived here, from those very keys.
 ///
 /// # Errors
-/// [`SignedError::Malformed`] when the network is unknown.
+/// [`SignedError::Malformed`] when the network is unknown, or `created_at` is more than 2^53 - 1.
 pub fn issue(
     spec: &Issue<'_>,
     account_key: &SigningKey,

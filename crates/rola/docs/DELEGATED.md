@@ -62,8 +62,8 @@ digest = blake2b_256( "pamauthority-delegation/v1\n" â€– canonical(certificate â
 ```
 
 `canonical`: object keys sorted by UTF-16 code units (JavaScript's default sort) at every depth,
-no whitespace, strings escaped as `JSON.stringify` does, integers only (a float makes the
-certificate invalid).
+no whitespace, strings escaped as `JSON.stringify` does, integers only, from
+-(2^53 - 1) to 2^53 - 1 (any other number makes the certificate invalid).
 
 **A certificate is valid iff**
 

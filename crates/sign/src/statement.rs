@@ -187,8 +187,9 @@ pub fn purpose_holds(text: &str) -> bool {
 
 /// Whether `name` can be a file of a statement: names joined by `/`, at most [`MAX_NAME`] bytes in
 /// all, that every system can write as they are. So it never leaves the folder it is joined to, it
-/// is never a device of Windows, and it hides no character. Two names can still look the same, with
-/// letters of different alphabets.
+/// is never a device of Windows, and it has none of the characters that are not seen or that change
+/// the order of the text. Two names can still look the same, with letters of different alphabets, or
+/// be the same file where upper and lower case are not told apart.
 #[must_use]
 pub fn file_name_holds(name: &str) -> bool {
     name.len() <= MAX_NAME

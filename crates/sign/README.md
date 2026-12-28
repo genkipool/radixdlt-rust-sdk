@@ -37,10 +37,11 @@ signed.statement().check("contract.pdf", file)?;       // and this is the file t
 ```
 
 Make both checks: `verify` does not look at the files, and `check` does not look at who signed. When
-`verify` refuses, `signed.explain(&trust)` says why each signature does not count.
+`verify` refuses, `signed.explain(&trust)` says why each signature does not count, and
+`signed.ignored()` how many were left out because this version cannot read them.
 
-`Trust` holds the accounts you accept, how many of them must sign, and the dApp and origin they
-sign for.
+`Trust` holds the network, the accounts you accept, how many of them must sign, and the dApp and
+origin they sign for.
 
 ## Software releases
 

@@ -146,7 +146,8 @@ pub enum Refusal {
     /// It is a statement of a release, but not the release it should be.
     Release(crate::release::ReleaseError),
     /// Not enough trusted accounts signed it. [`SignedStatement::explain`] says why each signature
-    /// does not count.
+    /// does not count. Those left out when the file was read are not there: see
+    /// [`SignedStatement::ignored`].
     Signers {
         /// How many did, on the network that came closest.
         signed: usize,
@@ -263,7 +264,8 @@ impl SignedStatement {
     }
 
     /// What each signature is worth for `trust`, in the order of the file: to tell the user, or the
-    /// log, why [`SignedStatement::verify`] refuses.
+    /// log, why [`SignedStatement::verify`] refuses. Those left out when the file was read are not
+    /// here: see [`SignedStatement::ignored`].
     #[must_use]
     pub fn explain(&self, trust: &Trust) -> Vec<ExplainedSignature> {
         let mut explained: Vec<ExplainedSignature> = Vec::new();

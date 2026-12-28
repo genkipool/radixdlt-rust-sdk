@@ -41,7 +41,7 @@ These five keys and no other. A statement that breaks a rule is refused, not cor
 | `kind` | `radixdlt-sign` |
 | `purpose` | What the signature is for: a lower-case letter, then lower-case letters, digits or hyphens; 64 characters at most |
 | `files` | From 1 to 256 objects with `name` and `sha256` and nothing else, in order of the bytes of `name`, without repeated names |
-| `details` | An object with whatever else the signature must cover, or `{}`; 16,384 bytes at most as canonical JSON, and 64 objects or lists at most one inside another, counting `details` itself |
+| `details` | An object with whatever else the signature must cover, or `{}`; 16,384 bytes at most as canonical JSON, and 64 levels at most of objects or lists one inside another; `details` itself is the first level |
 
 `name` is a file name, or a path with `/` under the folder of the files. It has 200 bytes at most in
 UTF-8. Each of its parts, between one `/` and the next, follows these rules:
@@ -75,14 +75,15 @@ Canonical JSON is the JSON text with no spaces or line breaks, in UTF-8, where:
 
 Some JSON readers do not keep how a number was written: `JSON.parse` turns `1.0` into `1`, and `serde_json`
 with its option `arbitrary_precision` turns `-0` into `0`. A program that uses them accepts the file, and
-the digest is the one of `1` or `0`.
+the digest is the one of `1` or `0`. This does not let anybody change what was signed: the program uses
+the same value that is in the digest.
 
 If an object of the file repeats a key, the last one counts, as in `JSON.parse`.
 
 The digest, in hex, is the challenge of a ROLA account proof. The bytes that the wallet signs for that
 digest are in the [ROLA specification](../../rola/docs/SPEC.md).
 
-To calculate the digest of the example file without this library:
+To calculate the digest of the example file without this library, from the folder `crates/sign`:
 
 ```sh
 { printf 'radixdlt-sign/v1|'; jq -cSj .statement tests/vectors/release.json; } | sha256sum
@@ -98,13 +99,13 @@ characters outside ASCII, and it accepts numbers with decimals.
 for one account, with the dApp and the origin for which the answer was asked. `publicKey` and `signature`
 are hex, in upper or lower case. Other keys in a signature or in its `proof` are ignored.
 
-A signature with another `curve`, or with a missing value, is ignored and does not count. This way, a
-later version can add other kinds of signature without breaking the programs that read this one.
+A signature with another `curve`, or with a value that is missing or is not text, is ignored and does
+not count. This way, a later version can add other kinds of signature without breaking the programs that read this one.
 
 ## 5. When it is accepted
 
 Whoever checks decides beforehand the purpose, and one or several lists of trusted accounts. Each list
-has a network, a dApp, an origin and how many accounts must sign.
+has a network, a dApp, an origin and how many accounts must sign, at least one.
 
 The signed statement is accepted if all of this is true:
 
