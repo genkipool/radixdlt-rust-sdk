@@ -164,6 +164,9 @@ fn the_refusal_counts_on_the_closest_network() {
     assert_eq!(signed_by(&[1, 2]).verify("document", &trusts), short(2, 3));
     let trusts = [trust(2, &[1, 2, 3], 3), trust(1, &[1, 2], 2)];
     assert_eq!(signed_by(&[1, 2]).verify("document", &trusts), short(2, 3));
+    // As close as each other: the first one.
+    let trusts = [trust(2, &[1, 2, 3], 3), trust(1, &[1], 1)];
+    assert_eq!(signed_by(&[1, 2]).verify("document", &trusts), short(2, 3));
 }
 
 #[test]

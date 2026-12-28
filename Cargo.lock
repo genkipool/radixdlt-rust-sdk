@@ -1713,6 +1713,7 @@ dependencies = [
  "radixdlt-i18n",
  "radixdlt-keystore",
  "radixdlt-rola",
+ "radixdlt-sign",
 ]
 
 [[package]]

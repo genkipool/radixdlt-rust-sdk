@@ -1,0 +1,30 @@
+{
+  "signatures": [
+    {
+      "account": "account_tdx_2_12ynqzf78g3mtyufkch3ccqpmv6ugnawgqqe0hq0tc06y73dr0sf2qk",
+      "dapp": "account_tdx_2_12yf9gd53yfep7a669fv2t3wm7nz9zeezwd04n02a433ker8vza6rhe",
+      "origin": "https://releases.example.test",
+      "proof": {
+        "curve": "curve25519",
+        "publicKey": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "signature": "75189c45845099fa0157b1cb9833665fefdadecab5564aa6c58a20aed43979dbab252489e8fb8f4c397ae032970668803bf6b7de0c1396313271677ee964c004"
+      }
+    }
+  ],
+  "statement": {
+    "details": {
+      "commit": "3ddc15d000000000000000000000000000000000",
+      "product": "example",
+      "version": "1.3.0"
+    },
+    "files": [
+      {
+        "name": "example-linux.tar.gz",
+        "sha256": "221dd9a75970db077b86f8a4b7a3ea9645dad8c532e27f8cae0fbd940674fa0f"
+      }
+    ],
+    "kind": "radixdlt-sign",
+    "purpose": "release",
+    "v": 1
+  }
+}

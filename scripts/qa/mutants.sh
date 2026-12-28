@@ -3,9 +3,10 @@
 #
 # Coverage says a line ran; it does not say that breaking it would fail anything. Here that
 # distinction is the whole point: `rola` decides whether a signature proves ownership of an
-# account, and `address` derives the address a key controls. A surviving mutant in either means
-# the tests would not notice a verification that stopped verifying, or a key that started
-# deriving somebody else's address.
+# account, `address` derives the address a key controls, and `sign` decides whether a file or a
+# release is the one that was signed. A surviving mutant in any of them means the tests would not
+# notice a verification that stopped verifying, or a key that started deriving somebody else's
+# address.
 #
 # Scoped to those files on purpose. Mutating the transports would take hours and their bugs are
 # found by talking to a real wallet, not by unit tests.
@@ -43,6 +44,7 @@ cargo mutants \
     --file 'crates/address/src/network.rs' \
     --file 'crates/keystore/src/lib.rs' \
     --file 'crates/connect-types/src/lib.rs' \
+    --file 'crates/sign/src/*.rs' \
     --output "$OUT" \
     --exclude-re 'impl std::fmt::Display' \
     --timeout 120 \

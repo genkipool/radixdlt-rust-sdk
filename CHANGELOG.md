@@ -31,6 +31,11 @@ minor versions may contain breaking changes.
 
 ### Added
 
+- **`radixdlt-sign`**, a new crate: files signed with a Radix Wallet, without a transaction, and
+  checked offline. What is signed says what the signature is for. `release` does it for software
+  releases and refuses to go back to an older version; `seal` reads the certificates of Radix Seal.
+  The format is in `crates/sign/docs/SPEC.md`. `radixdlt-sdk` has it behind the feature `sign`.
+- `radixdlt-rola`: `canonical_json` is public.
 - `radixdlt-address`: `Address` (`from_bytes`, `preallocated` for Ed25519 and Secp256k1 keys,
   `encode`, `decode`, `kind`, `entity_type`), `EntityType`, `AddressKind`, `PublicKey`,
   `Preallocated`, and `Network` with every network the official library names

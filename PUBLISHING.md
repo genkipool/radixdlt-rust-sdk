@@ -8,7 +8,7 @@
 
 Everything is publish-ready and verified locally:
 
-- All 8 crates have valid metadata (`description`, `license = "MIT OR Apache-2.0"`,
+- All the crates have valid metadata (`description`, `license = "MIT OR Apache-2.0"`,
   `repository`, `keywords`, `categories`) and a `README.md` (included in the package).
 - `cargo test` is green across the workspace; `radixdlt-i18n` passes a full
   `cargo publish --dry-run`.
@@ -44,6 +44,9 @@ cargo publish -p radixdlt-address      # needs i18n
 cargo publish -p radixdlt-rola         # needs i18n, address
 cargo publish -p radixdlt-keystore     # needs i18n, address
 cargo publish -p radixdlt-gateway-tx   # needs i18n
+cargo publish -p radixdlt-connect-types # needs i18n
+cargo publish -p radixdlt-gate         # needs rola
+cargo publish -p radixdlt-sign         # needs i18n, rola
 cargo publish -p radixdlt-sdk          # needs all of the above
 ```
 

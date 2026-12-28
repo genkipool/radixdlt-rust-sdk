@@ -114,6 +114,8 @@ fn anything_loose_is_refused() {
 
 #[test]
 fn the_limits_are_where_they_are_said_to_be() {
+    // Part of the format: docs/SPEC.md gives these numbers.
+    assert_eq!((MAX_FILES, MAX_NAME, MAX_DETAILS), (256, 200, 16_384));
     let files = |n: usize| (0..n).map(|i| file(&format!("f{i:03}"), "x")).collect::<Vec<_>>();
     assert!(Statement::new("p", files(MAX_FILES), Map::new()).is_ok());
     assert_eq!(

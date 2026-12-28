@@ -19,6 +19,7 @@ radixdlt-keystore = { workspace = true, optional = true }
 radixdlt-gateway-tx = { workspace = true, optional = true }
 radixdlt-connect-types = { workspace = true, optional = true }
 radixdlt-gate = { workspace = true, optional = true }
+radixdlt-sign = { workspace = true, optional = true }
 
 [features]
 default = ["rola"]
@@ -34,8 +35,10 @@ gateway = ["dep:radixdlt-gateway-tx"]
 connect-types = ["dep:radixdlt-connect-types"]
 # Wallet-signed, key-bound, short-lived credentials (implies rola).
 gate = ["dep:radixdlt-gate", "rola"]
+# Files and software releases signed with a wallet (implies rola).
+sign = ["dep:radixdlt-sign", "rola"]
 # Everything that shares the radix-common/engine tree.
-full = ["rola", "keystore", "gateway", "connect-types", "gate"]
+full = ["rola", "keystore", "gateway", "connect-types", "gate", "sign"]
 
 # NOTE: the transports `radixdlt-connect-webrtc` (WebRTC) and `radixdlt-connect-iroh` (QUIC)
 # are intentionally NOT re-exported here. Their dependency trees cannot be resolved

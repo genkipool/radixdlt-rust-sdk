@@ -20,7 +20,8 @@
 //! * `gateway` — Gateway client + local transaction signing (module `gateway`).
 //! * `connect-types` — transport-agnostic wallet-interaction schema (module `connect_types`).
 //! * `gate` — wallet-signed, key-bound, short-lived credentials (module `gate`); implies `rola`.
-//! * `full` — `rola` + `keystore` + `gateway` + `connect-types` + `gate`.
+//! * `sign` — files and software releases signed with a wallet (module `sign`); implies `rola`.
+//! * `full` — `rola` + `keystore` + `gateway` + `connect-types` + `gate` + `sign`.
 //!
 //! The [`i18n`] module (system-language detection) is always available.
 //!
@@ -75,6 +76,10 @@ pub use radixdlt_connect_types as connect_types;
 /// answers. Enabled by the `gate` feature.
 #[cfg(feature = "gate")]
 pub use radixdlt_gate as gate;
+
+/// Files and software releases signed with a wallet, checked offline. Enabled by the `sign` feature.
+#[cfg(feature = "sign")]
+pub use radixdlt_sign as sign;
 
 /// Common imports. `use radixdlt_sdk::prelude::*;`
 pub mod prelude {

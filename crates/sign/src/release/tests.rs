@@ -162,3 +162,22 @@ fn going_back_needs_to_be_asked_for_and_only_one_step() {
         Err(InstallRefusal::NotThePrevious)
     );
 }
+
+/// The complete example of `docs/SPEC.md`, whose digest was also calculated with `jq` and
+/// `sha256sum`.
+#[test]
+fn the_example_of_the_specification_is_accepted() {
+    let text = include_str!("../../tests/vectors/release.json");
+    let signed = SignedStatement::from_value(&serde_json::from_str(text).unwrap()).unwrap();
+    let digest = "36cd428ff2065795e5cdbb217f6ebef8f22f6ead7a225986b3158b3d58e55892";
+    assert_eq!(signed.statement.digest(), digest);
+    for spec in [
+        include_str!("../../docs/SPEC.md"),
+        include_str!("../../docs/SPEC.es.md"),
+    ] {
+        assert!(spec.contains(digest));
+    }
+    let (release, verified) = verify(&signed, "example", &[trust(2, &[7], 1)]).unwrap();
+    assert_eq!(release.version.to_string(), "1.3.0");
+    assert_eq!(verified.accounts.len(), 1);
+}

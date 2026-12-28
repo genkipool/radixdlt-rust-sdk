@@ -21,6 +21,9 @@ radixdlt-sdk = { version = "0.1", features = ["full"] }
 | `rola` *(default)* | `radixdlt-rola` | ROLA off-ledger authentication (implies `address`) |
 | `keystore` | `radixdlt-keystore` | Encrypted Ed25519 keystore (implies `address`) |
 | `gateway` | `radixdlt-gateway-tx` | Gateway client + local transaction signing |
+| `connect-types` | `radixdlt-connect-types` | The messages exchanged with the wallet, without a transport |
+| `gate` | `radixdlt-gate` | Short-lived credentials from a wallet signature (implies `rola`) |
+| `sign` | `radixdlt-sign` | Files and software releases signed with a wallet (implies `rola`) |
 | `full` | all of the above | — |
 
 The `i18n` module (system-language detection) is always available. All user-facing

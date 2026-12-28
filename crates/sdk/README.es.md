@@ -22,6 +22,9 @@ radixdlt-sdk = { version = "0.1", features = ["full"] }
 | `rola` *(por defecto)* | `radixdlt-rola` | Autenticación off-ledger ROLA (implica `address`) |
 | `keystore` | `radixdlt-keystore` | Keystore Ed25519 cifrado (implica `address`) |
 | `gateway` | `radixdlt-gateway-tx` | Cliente del Gateway + firma local de transacciones |
+| `connect-types` | `radixdlt-connect-types` | Los mensajes que se intercambian con la billetera, sin transporte |
+| `gate` | `radixdlt-gate` | Credenciales cortas a partir de una firma de la billetera (implica `rola`) |
+| `sign` | `radixdlt-sign` | Ficheros y versiones de programas firmados con una billetera (implica `rola`) |
 | `full` | todo lo anterior | — |
 
 El módulo `i18n` (detección del idioma del sistema) siempre está disponible. Todos los
