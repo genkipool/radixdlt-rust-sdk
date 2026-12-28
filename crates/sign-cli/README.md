@@ -91,7 +91,7 @@ To stop using a phone, or if you lose it:
 radix-sign unpair
 ```
 
-This removes the phone from this computer. If you still have the phone, remove the connector in its Radix Wallet
+This command removes the phone from this computer. If you still have the phone, remove the connector in its Radix Wallet
 too, in Settings → Linked Connectors: the official wallet does not remove it by itself.
 
 To pair several phones, give each one a name with `radix-sign pair --name NAME`. Then `--phone NAME` says

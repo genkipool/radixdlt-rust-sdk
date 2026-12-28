@@ -276,7 +276,11 @@ fn unpair(name: &str) -> Result<(), String> {
     println!(
         "{}",
         match told {
-            true => tr!(lang, format!("Removed from this computer: {name}. If its Radix Wallet still shows the connector, remove it there (Settings › Linked Connectors)."), format!("Quitado de este equipo: {name}. Si su Radix Wallet aún muestra el conector, quítalo allí (Settings › Linked Connectors).")),
+            true => tr!(
+                lang,
+                format!("Removed from this computer: {name}. If its Radix Wallet still shows the connector, remove it there (Settings › Linked Connectors)."),
+                format!("Quitado de este equipo: {name}. Si su Radix Wallet aún muestra el conector, quítalo allí (Settings › Linked Connectors).")
+            ),
             false => tr!(
                 lang,
                 format!("Removed from this computer: {name}. The phone did not answer: if you still have it, remove the connector in its Radix Wallet (Settings › Linked Connectors)."),
