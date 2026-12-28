@@ -17,11 +17,15 @@ use tempfile::TempDir;
 const ORIGIN: &str = "https://releases.example.org";
 
 fn run(folder: &Path, args: &str) -> (bool, String) {
+    run_in("en", folder, args)
+}
+
+fn run_in(lang: &str, folder: &Path, args: &str) -> (bool, String) {
     let done = Command::new(env!("CARGO_BIN_EXE_radix-sign"))
         .args(args.split(' '))
         .current_dir(folder)
         .env("RADIX_SIGN_HOME", folder.join("home"))
-        .env("RADIXDLT_LANG", "en")
+        .env("RADIXDLT_LANG", lang)
         .output()
         .unwrap();
     let text = [done.stdout, done.stderr].concat();
@@ -196,4 +200,34 @@ fn a_file_that_cannot_be_written_leaves_nothing_behind() {
     let refused = write_signed(&to, &signed, true).unwrap_err();
     assert!(refused.contains("signed.json"), "{refused}");
     assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2);
+}
+
+#[test]
+fn the_help_and_the_errors_of_the_command_line_are_in_spanish_too() {
+    let folder = tempfile::tempdir().unwrap();
+    let spanish = |args: &str| run_in("es", folder.path(), args);
+    for command in ["pair", "unpair", "files", "release", "verify", "help"] {
+        let (ok, text) = spanish(&format!("help {command}"));
+        assert!(ok && text.contains("Uso: radix-sign"), "{text}");
+        for english in ["Usage", "Options", "OPTIONS", "Print", "default:", "Arguments"] {
+            assert!(!text.contains(english), "{text}");
+        }
+    }
+    for (args, says) in [
+        ("pear", "no existe la orden pear"),
+        ("pair --nme x", "no se conoce --nme"),
+        ("files --trust t a", "falta --purpose"),
+        ("verify --trust", "falta el valor de --trust"),
+        (
+            "verify --trust t --purpose a --product b",
+            "no se puede usar con --product",
+        ),
+        ("pair --name a --name b", "solo se puede poner una vez"),
+    ] {
+        let (ok, text) = spanish(args);
+        assert!(!ok && text.contains(says), "{text}");
+    }
+    assert!(run(folder.path(), "help pair")
+        .1
+        .contains("Usage: radix-sign pair"));
 }

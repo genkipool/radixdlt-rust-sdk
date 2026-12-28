@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use radixdlt_connect_auto::WalletConnector;
 use radixdlt_connect_types::qr;
 use radixdlt_i18n::{tr, Lang};
@@ -12,6 +12,8 @@ use radixdlt_sign::release::{self, Release, Version};
 use radixdlt_sign::{purpose_holds, SignedFile, Statement};
 use radixdlt_sign_cli::files::{self, Expected, SIGNED};
 use radixdlt_sign_cli::phone;
+
+mod spanish;
 
 /// How long a phone is given to hear that it was removed: one whose wallet is open needs a second or
 /// two.
@@ -109,7 +111,7 @@ struct Sign {
 }
 
 fn main() -> ExitCode {
-    let done = match Cli::parse().command {
+    let done = match read_command_line().command {
         Command::Pair { name } => pair(&name),
         Command::Unpair { name } => unpair(&name),
         Command::Files { purpose, sign } => run_sign(&sign, |files| {
@@ -184,6 +186,23 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// What was typed. It ends the program when it is wrong, or when it asks for the help or the version.
+fn read_command_line() -> Cli {
+    if Lang::detect() != Lang::Es {
+        return Cli::parse();
+    }
+    let read = spanish::translate(Cli::command())
+        .try_get_matches()
+        .and_then(|typed| Cli::from_arg_matches(&typed));
+    read.unwrap_or_else(|error| match spanish::explain(&error) {
+        Some(why) => {
+            eprintln!("{why}");
+            std::process::exit(error.exit_code())
+        }
+        None => error.exit(),
+    })
 }
 
 fn read_version(text: &str) -> Result<Version, String> {
@@ -362,6 +381,36 @@ fn print_statement(statement: &Statement) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Everything the help shows of `command` and of the commands in it.
+    fn shown(command: &clap::Command, all: &mut Vec<String>) {
+        let texts = |a: &clap::Arg| [a.get_help().cloned(), a.get_long_help().cloned()];
+        let abouts = [command.get_about().cloned(), command.get_long_about().cloned()];
+        let args = command.get_arguments().flat_map(texts);
+        all.extend(
+            abouts
+                .into_iter()
+                .chain(args)
+                .flatten()
+                .map(|text| text.to_string()),
+        );
+        for inner in command.get_subcommands() {
+            shown(inner, all);
+        }
+    }
+
+    #[test]
+    fn no_text_of_the_help_is_left_in_english() {
+        let mut command = Cli::command();
+        command.build();
+        let (mut english, mut translated) = (Vec::new(), Vec::new());
+        shown(&command, &mut english);
+        shown(&spanish::translate(Cli::command()), &mut translated);
+        assert!(english.len() > 20);
+        for text in &translated {
+            assert!(!english.contains(text), "{text}");
+        }
+    }
 
     #[test]
     fn what_is_printed_gives_no_orders_to_the_terminal() {

@@ -14,6 +14,8 @@ rust-version = "1.91"
 keywords = ["radix", "radixdlt", "signature", "release", "wallet"]
 categories = ["cryptography::cryptocurrencies", "command-line-utilities"]
 readme = "README.md"
+# Installed from GitHub, as the README says.
+publish = false
 
 [[bin]]
 name = "radix-sign"

@@ -97,6 +97,11 @@ too, in Settings → Linked Connectors: the official wallet does not remove it b
 To pair several phones, give each one a name with `radix-sign pair --name NAME`. Then `--phone NAME` says
 which one has to sign, and `radix-sign unpair --name NAME` removes it.
 
+## Language
+
+The help and the messages are in Spanish if the system is, and in English otherwise. To choose, set
+`RADIXDLT_LANG` to `es` or `en`.
+
 ## License
 
 Licensed under either of MIT or Apache-2.0 at your option.

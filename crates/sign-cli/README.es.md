@@ -97,6 +97,11 @@ Settings → Linked Connectors: la billetera oficial no lo quita por sí sola.
 Para enlazar varios móviles, ponle un nombre a cada uno con `radix-sign pair --name NOMBRE`. Después,
 `--phone NOMBRE` dice cuál tiene que firmar, y `radix-sign unpair --name NOMBRE` lo quita.
 
+## Idioma
+
+La ayuda y los mensajes salen en español si el sistema está en español; si no, en inglés. Para elegir, pon
+`RADIXDLT_LANG` a `es` o `en`.
+
 ## Licencia
 
 Publicado bajo MIT o Apache-2.0, a tu elección.
