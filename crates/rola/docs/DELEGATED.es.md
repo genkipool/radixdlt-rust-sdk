@@ -2,76 +2,189 @@
 
 *[English](DELEGATED.md) · **Español***
 
-Estado: refleja `crates/rola/src/{delegation,signed,canonical}.rs`. Vectores de prueba:
-[`tests/vectors/delegated-v1.json`](../tests/vectors/delegated-v1.json), verificados por este crate y
-por el verificador de TypeScript con los mismos veredictos.
+Estado: refleja `crates/rola/src/{delegation,signed,canonical}.rs`. Los vectores de prueba están en
+[`tests/vectors/delegated-v1.json`](../tests/vectors/delegated-v1.json). Este crate y el verificador en
+TypeScript de PamAuthority los comprueban y dan los mismos resultados.
 
-Radix firma con Ed25519 (o secp256k1). El hardware gratuito que tiene cualquier ordenador o móvil
-— TPM 2.0, Secure Enclave de Apple, passkeys (WebAuthn) — firma con **P-256** y no deja salir la
-clave. El ROLA delegado une las dos cosas: las claves de Radix firman **una vez** que una clave
-P-256 responde por sus direcciones, y se destruyen.
+Radix firma con Ed25519 (o secp256k1). El hardware de seguridad que traen los ordenadores y los móviles,
+como un TPM 2.0, el Secure Enclave de Apple o una passkey (WebAuthn), firma con **P-256** y no deja salir
+la clave. El ROLA delegado une las dos cosas: una clave de cuenta y una de identidad de Radix firman **una
+vez** que una clave P-256 responde por sus dos direcciones, y después se destruyen. El texto firmado es el
+*certificado de delegación*.
+
+---
 
 ## 1. Flujo
 
-1. El equipo pide al hardware una clave P-256 no exportable y recibe su clave pública.
-2. Genera **en memoria** las claves Ed25519 de cuenta e identidad, firma con las dos el
-   certificado y las borra (`zeroize`). El certificado es público; no se guarda nada secreto.
-3. En cada inicio de sesión, el hardware firma `SHA-256(mensaje ROLA)` — tras huella o PIN
-   (personas) o solo (agentes) — y se envía `{curve:"delegated", delegation, signature}`.
-4. El verificador comprueba el certificado y la firma P-256 sobre **ese** mensaje.
+```mermaid
+sequenceDiagram
+  participant D as Equipo (instalador)
+  participant H as Hardware (TPM / Enclave / passkey)
+  participant V as Verificador
+  D->>H: crea una clave P-256 que no se puede exportar
+  H-->>D: clave pública (SEC1, comprimida)
+  D->>D: crea en memoria las claves Ed25519 de cuenta e identidad
+  D->>D: firma el certificado con las dos claves y las borra
+  Note over D: el certificado es público, no se guarda nada secreto
+  V->>D: desafío (como en ROLA)
+  D->>H: firma el mensaje ROLA (una persona pone huella o PIN, un agente no)
+  H-->>D: firma P-256
+  D->>V: certificado y firma
+  V->>V: comprueba el certificado y después la firma
+```
+
+Un *agente* es un programa que firma solo.
 
 ## 2. El certificado de delegación
 
-Campos: `v` (1), `network`, `account`, `identity`, `delegate {alg:"p256", key}` (punto SEC1
-comprimido, 33 bytes en hex), `kind` (`tpm` | `secure-enclave` | `webauthn`), `rpId` (solo
-webauthn), `subject` (`person` | `agent`), `purposes` (solo agentes), `label` (usuario del
-sistema), `device`, `createdAt`, `attestation` (opcional) y `signatures {account, identity}`.
+```json
+{
+  "v": 1,
+  "network": 2,
+  "account": "account_tdx_2_…",
+  "identity": "identity_tdx_2_…",
+  "delegate": { "alg": "p256", "key": "<hex>" },
+  "kind": "tpm",
+  "subject": "agent",
+  "purposes": ["login", "kube"],
+  "label": "eva",
+  "device": "eva-laptop",
+  "createdAt": 1760000000,
+  "signatures": {
+    "account": { "publicKey": "<hex>", "signature": "<hex>" },
+    "identity": { "publicKey": "<hex>", "signature": "<hex>" }
+  }
+}
+```
+
+| Campo | Qué lleva |
+|---|---|
+| `v` | El número `1` |
+| `network` | La red de las dos direcciones: `1` es Mainnet, `2` es Stokenet |
+| `account`, `identity` | Las dos direcciones por las que responde la clave P-256 |
+| `delegate` | `alg` es `"p256"`; `key` es la clave pública, un punto SEC1 comprimido de 33 bytes, en hexadecimal |
+| `kind` | Dónde está la clave P-256: `"tpm"`, `"secure-enclave"` o `"webauthn"` |
+| `rpId` | El *relying party* de WebAuthn. Solo con `"webauthn"`, y entonces es obligatorio |
+| `subject` | Quién firma: `"person"` (una persona) o `"agent"` (un agente) |
+| `purposes` | Para qué puede firmar el agente ([apartado 4](#4-verificación-verify_signed)). Solo con `"agent"`, y entonces es obligatorio |
+| `label` | El nombre del usuario en el sistema operativo, o el que dice la invitación |
+| `device` | El nombre del equipo |
+| `createdAt` | Cuándo se creó, en segundos Unix |
+| `attestation` | Opcional: lo que el hardware declara sobre la clave, como texto. `verify_signed` no lo comprueba |
+| `signatures` | Una firma de la clave de cuenta y otra de la de identidad. `publicKey` (32 bytes) y `signature` (64 bytes) son Ed25519, en hexadecimal |
 
 **Bytes firmados**
 
 ```
-digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canónico(certificado − "signatures") )
+digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canónico(certificado sin "signatures") )
 ```
 
-Canónico: claves ordenadas por unidades UTF-16 (el `sort()` de JavaScript) a cualquier
-profundidad, sin espacios, cadenas escapadas como `JSON.stringify`, solo enteros, de
--(2^53 - 1) a 2^53 - 1 (cualquier otro número hace que el certificado no sea válido).
+`canónico` es el texto JSON con las claves de cada objeto, a cualquier profundidad, ordenadas por unidades
+UTF-16 (el `sort()` de JavaScript), sin espacios y con los textos escapados como lo hace `JSON.stringify`.
+Los números son enteros de -(2^53 - 1) a 2^53 - 1; cualquier otro número hace que el certificado no valga.
 
-**Un certificado vale si y solo si**: tiene exactamente esos campos (se rechazan los
-desconocidos), `v = 1` y `alg = "p256"`; `rpId` ⇔ `webauthn` y `purposes` ⇔ `agent`; la clave es
-un punto P-256 válido; y las dos firmas Ed25519 verifican el `digest` con claves que derivan a
-`account` e `identity` en esa red.
+**Un certificado vale si se cumple todo esto:**
 
-El prefijo de dominio impide confundir un certificado con un mensaje ROLA (empiezan por `R`). No
-caduca: la raíz ya no existe para renovarlo; muere con sus direcciones (fuera de la lista,
-insignia quemada).
+1. tiene los campos de la tabla y ninguno más, `v` es `1` y `alg` es `"p256"`;
+2. `rpId` está solo si `kind` es `"webauthn"`, y `purposes`, solo si `subject` es `"agent"`; en esos casos
+   no pueden faltar;
+3. `delegate.key` es un punto P-256 válido;
+4. `Ed25519.verify_strict(signatures.account.publicKey, digest)` acepta la firma de la cuenta, y
+   `virtual_account_address(publicKey, network)` es `account`;
+5. lo mismo para la firma de la identidad, con `virtual_identity_address` e `identity`.
+
+El texto que va antes del JSON impide confundir un certificado con un mensaje ROLA: los datos de los que
+se calcula un mensaje ROLA empiezan por el byte `R`.
+
+**Un certificado no caduca.** Para anularlo, deja de aceptar sus dos direcciones: quítalas de la lista de
+direcciones permitidas del verificador o, si el acceso depende de una insignia del ledger, quema esa
+insignia.
 
 ## 3. La prueba delegada
 
-Sustituye al `{publicKey, signature}` de la billetera en la `proof` de la cuenta y en la de la
-persona (sirve el mismo objeto para las dos).
+Sustituye al `{publicKey, signature}` de la billetera en la `proof` de una cuenta y en la `proof` de una
+persona de Radix. El mismo objeto puede servir para las dos.
 
-| `kind` | Prueba | Bytes firmados |
+Con `tpm` y `secure-enclave`:
+
+```json
+{ "curve": "delegated", "delegation": { … }, "signature": "<hex>" }
+```
+
+Con `webauthn`:
+
+```json
+{
+  "curve": "delegated",
+  "delegation": { … },
+  "webauthn": {
+    "authenticatorData": "<base64url>",
+    "clientDataJSON": "<base64url>",
+    "signature": "<base64url>"
+  }
+}
+```
+
+`delegation` es el certificado entero, con sus `signatures`.
+
+| `kind` | `signature` | Bytes firmados (ECDSA P-256 con SHA-256) |
 |---|---|---|
-| `tpm`, `secure-enclave` | `{"curve":"delegated","delegation":{…},"signature":"<r‖s, 64 bytes>"}` | ECDSA-P256 sobre `SHA-256(mensaje ROLA)`; **S bajo** |
-| `webauthn` | `{"curve":"delegated","delegation":{…},"webauthn":{authenticatorData, clientDataJSON, signature}}` | WebAuthn: `authenticatorData ‖ SHA-256(clientDataJSON)` |
+| `tpm`, `secure-enclave` | `r ‖ s`, 64 bytes en hexadecimal. `s` tiene que ser baja: como máximo, la mitad del orden de la curva | El mensaje ROLA |
+| `webauthn` | DER. También se acepta una `s` alta | `authenticatorData ‖ SHA-256(clientDataJSON)` |
 
-Para WebAuthn además: `rpIdHash = SHA-256(rpId)`; banderas **UP y UV** (huella o PIN);
-`type = "webauthn.get"`, `challenge = base64url(mensaje ROLA)`, `origin` el de la petición,
-`crossOrigin ≠ true`. La bandera `BE` (passkey sincronizable) se informa; la política de la
-empresa decide si vale.
+Los tres valores en base64url se escriben **sin relleno** (sin `=` al final).
+
+El mensaje ROLA son los 32 bytes de la [especificación de ROLA](SPEC.es.md):
+`blake2b_256("R" ‖ desafío ‖ len(dApp) ‖ dApp ‖ origen)`.
+
+**Con WebAuthn**, el verificador exige además:
+
+- los primeros 32 bytes de `authenticatorData` son `SHA-256(rpId)`;
+- sus banderas **UP y UV** están puestas: la persona estaba delante y puso la huella o el PIN;
+- en `clientDataJSON`, `type` es `"webauthn.get"`, `challenge` es el mensaje ROLA en base64url sin
+  relleno, `origin` es el origen de la petición y `crossOrigin` no es `true`.
+
+Si la bandera `BE` está puesta (la passkey se puede copiar a otros dispositivos), la firma se acepta y
+`verify_signed` lo indica en `backup_eligible`: cada empresa decide si le vale.
 
 ## 4. Verificación: `verify_signed`
 
-Sin `"curve":"delegated"` es una prueba de billetera y se verifica como ROLA. Si no: certificado
-válido; misma red; su `account`/`identity` es la dirección; un agente solo firma para sus
-`purposes` y nunca `web` ni `approve`; la firma P-256 verifica. Devuelve `Wallet` o
-`Delegated{certificado, backup_eligible}`.
+```text
+verify_signed(address, holder: Account | Identity, proof, request{challenge, dApp, origin, network, purpose})
+  → Wallet | Delegated{ delegation, backup_eligible }
+```
 
-## 5. Seguridad
+Una prueba sin `"curve": "delegated"` es de una billetera, y se comprueba como en ROLA. Una prueba
+delegada se acepta si se cumple todo esto:
 
-- Las Ed25519 solo viven mientras se firma el certificado. Nada secreto se escribe nunca.
-- Repetición, otro sitio u otra dApp: los bloquea el propio mensaje ROLA.
-- Quién puede pedir firmas al hardware lo impone el equipo (gesto, servicio, arranque medido,
-  propósitos, ritmo), fuera de este formato.
-- Una firma delegada solo vale donde se entiende el ROLA delegado; no firma transacciones Radix.
+1. el certificado vale ([apartado 2](#2-el-certificado-de-delegación));
+2. su `network` es la red de la petición;
+3. su `account` o su `identity`, según lo que diga `holder`, es `address`;
+4. si `subject` es `"agent"`, `purposes` incluye el `purpose` de la petición, que no es ni `web` ni
+   `approve`: esos dos son solo para personas;
+5. la firma P-256 es correcta ([apartado 3](#3-la-prueba-delegada)).
+
+`purpose` dice qué abre la firma. Cada verificador elige sus nombres, salvo `web` y `approve`.
+PamAuthority, el sistema de control de accesos para el que se hizo este formato, usa estos:
+
+| `purpose` | Qué abre |
+|---|---|
+| `login` | Una máquina: ssh, consola o Windows |
+| `web` | El panel web de PamAuthority |
+| `approve` | La aprobación de la petición de otra persona |
+| `net` | Un router u otro equipo de red |
+| `kube` | Kubernetes |
+| `aws` | AWS |
+| `mcp` | El servidor MCP de PamAuthority |
+
+## 5. Notas de seguridad
+
+- Las dos claves Ed25519 existen solo mientras se firma el certificado, en memoria que después se borra.
+  Nunca se escribe nada secreto: el certificado es público, y la clave P-256 no puede salir del hardware.
+- Una firma no se puede volver a usar, ni en otro sitio web ni en otra dApp: lo impide el mensaje ROLA,
+  porque incluye el desafío, la dApp y el origen.
+- El equipo decide quién puede pedir firmas al hardware, y este formato no lo cubre. Una persona pone la
+  huella o el PIN. Para un agente, el equipo puede limitar qué servicio las pide, para qué propósitos y
+  cada cuánto, y exigir que el sistema haya arrancado sin cambios.
+- Una firma delegada vale **solo para los programas que entienden el ROLA delegado**. No puede firmar
+  transacciones de Radix.

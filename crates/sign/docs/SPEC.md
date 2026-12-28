@@ -75,8 +75,8 @@ Canonical JSON is the JSON text with no spaces or line breaks, in UTF-8, where:
 
 Some JSON readers do not keep how a number was written: `JSON.parse` turns `1.0` into `1`, and `serde_json`
 with its option `arbitrary_precision` turns `-0` into `0`. A program that uses them accepts the file, and
-the digest is the one of `1` or `0`. This does not let anybody change what was signed: the program uses
-the same value that is in the digest.
+the digest is the one of `1` or `0`. That conversion does not let anybody change what was signed: the
+program uses the same number from which it calculates the digest.
 
 If an object of the file repeats a key, the last one counts, as in `JSON.parse`.
 
@@ -100,7 +100,8 @@ for one account, with the dApp and the origin for which the answer was asked. `p
 are hex, in upper or lower case. Other keys in a signature or in its `proof` are ignored.
 
 A signature with another `curve`, or with a value that is missing or is not text, is ignored and does
-not count. This way, a later version can add other kinds of signature without breaking the programs that read this one.
+not count. So a later version can add other kinds of signature, and the programs that read version 1 keep
+working.
 
 ## 5. When it is accepted
 
@@ -113,7 +114,7 @@ The signed statement is accepted if all of this is true:
 2. `purpose` is the expected one.
 3. For ONE of the lists, enough different accounts of the list have a valid signature. A signature is
    valid if its dApp and origin are those of the list, the ROLA proof is correct for the digest, and the
-   account's address on that network is the one its public key gives. Accounts of two lists are not
+   account's address on the network of the list is the one its public key gives. Accounts of two lists are not
    added together.
 
 The address of a public key is the bech32m encoding of 30 bytes: `0x51` and the last 29 bytes of the

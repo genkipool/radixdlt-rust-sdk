@@ -149,9 +149,9 @@ pub enum Refusal {
     /// does not count. Those left out when the file was read are not there: see
     /// [`SignedStatement::ignored`].
     Signers {
-        /// How many did, on the network that came closest.
+        /// How many did, for the [`Trust`] that came closest.
         signed: usize,
-        /// How many that network needs.
+        /// How many that [`Trust`] needs.
         needed: usize,
     },
 }

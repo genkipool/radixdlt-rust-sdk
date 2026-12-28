@@ -101,7 +101,7 @@ pub struct Request<'a> {
     pub origin: &'a str,
     /// The network the addresses live on.
     pub network_id: u8,
-    /// What the signature opens: `"login"`, `"web"`, `"approve"`, `"network"`, `"kube"`, … An
+    /// What the signature opens: `"login"`, `"web"`, `"approve"`, `"net"`, `"kube"`, … An
     /// agent's certificate must list it; a wallet or a person is not limited by it.
     pub purpose: &'a str,
 }

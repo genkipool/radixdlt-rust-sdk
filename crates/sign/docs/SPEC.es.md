@@ -75,8 +75,8 @@ El JSON canónico es el texto JSON sin espacios ni saltos de línea, en UTF-8, d
 
 Algunos lectores de JSON no conservan cómo estaba escrito un número: `JSON.parse` convierte `1.0` en `1`, y
 `serde_json` con su opción `arbitrary_precision` convierte `-0` en `0`. Un programa que los use acepta el
-fichero, y la huella es la de `1` o la de `0`. Esto no permite cambiar lo firmado: el programa usa el
-mismo valor que está en la huella.
+fichero, y la huella es la de `1` o la de `0`. Esa conversión no permite a nadie cambiar lo
+firmado: el programa usa el mismo número con el que calcula la huella.
 
 Si un objeto del fichero repite una clave, cuenta la última, como en `JSON.parse`.
 
@@ -99,8 +99,9 @@ ASCII, y acepta números con decimales.
 billetera para una cuenta, con la dApp y el origen para los que se pidió. `publicKey` y `signature` van en
 hexadecimal, en mayúsculas o en minúsculas. Las demás claves de una firma o de su `proof` se ignoran.
 
-Una firma con otra `curve`, o a la que le falta un valor o lo lleva sin ser texto, se ignora y no cuenta.
-Así, una versión posterior puede añadir otras clases de firma sin que dejen de funcionar los programas que leen esta.
+Una firma con otra `curve`, o con algún valor que falta o que no es texto, se ignora y no cuenta. Así, una
+versión posterior puede añadir otras clases de firma, y los programas que leen la versión 1 siguen
+funcionando.
 
 ## 5. Cuándo se acepta
 
@@ -113,7 +114,7 @@ La declaración firmada se acepta si se cumple todo esto:
 2. `purpose` es el esperado.
 3. En UNA de las listas hay suficientes cuentas distintas con una firma válida. Una firma es válida si su
    dApp y su origen son los de la lista, la prueba ROLA es correcta para la huella, y la dirección de la
-   cuenta en esa red es la que da su clave pública. Las cuentas de dos listas no se suman.
+   cuenta en la red de la lista es la que da su clave pública. Las cuentas de dos listas no se suman.
 
 La dirección de una clave pública es la codificación bech32m de 30 bytes: `0x51` y los 29 últimos bytes del
 Blake2b-256 de la clave pública. Su prefijo es `account_rdx` en Mainnet (red 1) y `account_tdx_2_` en
