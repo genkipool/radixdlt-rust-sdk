@@ -1,0 +1,165 @@
+//! The program itself: what it prints, and above all whether it ends with an error.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::path::Path;
+use std::process::Command;
+
+use ed25519_dalek::{Signer, SigningKey};
+use radixdlt_address::virtual_account_address;
+use radixdlt_rola::signature_message;
+use radixdlt_sign::release::{Release, Version};
+use radixdlt_sign::{Signature, SignedStatement};
+use radixdlt_sign_cli::files::{hash_files, write_signed};
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+const ORIGIN: &str = "https://releases.example.org";
+
+fn run(folder: &Path, args: &str) -> (bool, String) {
+    let done = Command::new(env!("CARGO_BIN_EXE_radix-sign"))
+        .args(args.split(' '))
+        .current_dir(folder)
+        .env("RADIX_SIGN_HOME", folder.join("home"))
+        .env("RADIXDLT_LANG", "en")
+        .output()
+        .unwrap();
+    let text = [done.stdout, done.stderr].concat();
+    (done.status.success(), String::from_utf8(text).unwrap())
+}
+
+fn account(key: &SigningKey) -> String {
+    virtual_account_address(&hex::encode(key.verifying_key().to_bytes()), 2).unwrap()
+}
+
+fn trust(folder: &Path, value: &Value) {
+    std::fs::write(folder.join("trust.json"), value.to_string()).unwrap();
+}
+
+/// A folder with a release of `example`, signed by a test key, and the list with its account.
+fn signed_release() -> TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one").unwrap();
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let account = account(&key);
+    trust(
+        folder.path(),
+        &json!({ "network": 2, "dapp": account, "origin": ORIGIN, "accounts": [account] }),
+    );
+    let (_, files) = hash_files(&[file]).unwrap();
+    let release = Release {
+        product: "example".into(),
+        version: Version::parse("1.2.3").unwrap(),
+        commit: "ab".repeat(20),
+    };
+    let statement = release.statement(files).unwrap();
+    let message = signature_message(statement.digest(), &account, ORIGIN).unwrap();
+    let signature = Signature {
+        account: account.clone(),
+        dapp: account,
+        origin: ORIGIN.into(),
+        public_key: hex::encode(key.verifying_key().to_bytes()),
+        signature: hex::encode(key.sign(&message).to_bytes()),
+    };
+    let signed = SignedStatement::new(statement, vec![signature]).unwrap();
+    write_signed(folder.path(), &signed).unwrap();
+    folder
+}
+
+#[test]
+fn verify_ends_with_an_error_unless_everything_matches() {
+    let folder = signed_release();
+    let verify = |args: &str| run(folder.path(), &format!("verify --trust trust.json {args}"));
+    let (ok, text) = verify("--product example");
+    assert!(ok && text.contains("1.2.3"), "{text}");
+    assert!(verify("--product example --release 1.2.3").0);
+    let (ok, text) = verify("--product example --release 1.2.4");
+    assert!(!ok && text.contains("this is version 1.2.3"), "{text}");
+    assert!(!verify("--purpose release --release 1.2.4").0);
+    assert!(!verify("--product another").0);
+    assert!(!verify("--purpose document").0);
+    assert!(!run(folder.path(), "verify --trust trust.json").0);
+    std::fs::write(folder.path().join("a.txt"), "changed").unwrap();
+    assert!(!verify("--product example").0);
+}
+
+#[test]
+fn a_signature_of_an_unknown_kind_is_named_in_the_error() {
+    let folder = signed_release();
+    let path = folder.path().join("signed.json");
+    let mut signed: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    signed["signatures"][0]["proof"]["curve"] = json!("another");
+    std::fs::write(&path, signed.to_string()).unwrap();
+    let (ok, text) = run(folder.path(), "verify --trust trust.json --product example");
+    assert!(!ok && text.contains("does not know"), "{text}");
+}
+
+#[test]
+fn a_list_that_nobody_could_sign_for_is_refused() {
+    let folder = signed_release();
+    let good = account(&SigningKey::from_bytes(&[7; 32]));
+    let mainnet = "account_rdx128y6j78mt0aqv6372evz28hrxp8mn06ccddkr7xppc88hyvynvjdwr";
+    for (network, dapp, accounts, says) in [
+        (3, good.as_str(), vec![good.as_str()], "network 3"),
+        (2, good.as_str(), vec![], "is empty"),
+        (2, good.as_str(), vec![mainnet], mainnet),
+        (2, mainnet, vec![good.as_str()], mainnet),
+    ] {
+        trust(
+            folder.path(),
+            &json!({ "network": network, "dapp": dapp, "origin": ORIGIN, "accounts": accounts }),
+        );
+        let (ok, text) = run(folder.path(), "verify --trust trust.json --product example");
+        assert!(!ok && text.contains(says), "{text}");
+    }
+    let extra = json!({ "network": 2, "dapp": good, "origin": ORIGIN, "accounts": [good], "threshold": 2 });
+    trust(folder.path(), &extra);
+    let (ok, text) = run(folder.path(), "verify --trust trust.json --product example");
+    assert!(!ok && text.contains("threshold"), "{text}");
+}
+
+#[test]
+fn signing_says_what_is_wrong_before_asking_the_phone() {
+    let folder = signed_release();
+    let sign = |args: &str| {
+        let (ok, text) = run(folder.path(), &format!("{args} --trust trust.json a.txt"));
+        assert!(!ok);
+        text
+    };
+    let release = |product: &str, commit: &str| {
+        sign(&format!(
+            "release --replace --product {product} --release 1.2.3 --commit {commit}"
+        ))
+    };
+    assert!(release("Example", &"ab".repeat(20)).contains("«Example»"));
+    assert!(release("example", "abc1234").contains("«abc1234»"));
+    assert!(sign("files --purpose release --replace").contains("radix-sign release"));
+    assert!(sign("files --purpose document").contains("--replace"));
+    assert!(sign("files --purpose document --replace").contains("radix-sign pair"));
+
+    let link = |label: &str| json!({ "password": "00".repeat(32), "walletPublicKey": label, "label": label });
+    let state = json!({ "version": 1, "identity": { "privateKey": "00", "publicKey": "00" }, "links": [link("mine"), link("other")] });
+    std::fs::create_dir(folder.path().join("home")).unwrap();
+    let kept = folder.path().join("home/connector.json");
+    std::fs::write(&kept, state.to_string()).unwrap();
+    let ask = "files --purpose document --replace";
+    assert!(sign(ask).contains("mine, other"));
+    assert!(sign(&format!("{ask} --phone nobody")).contains("«nobody»"));
+    std::fs::write(&kept, "{").unwrap();
+    assert!(sign(ask).contains("delete it"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_written_leaves_nothing_behind() {
+    let folder = signed_release();
+    let text = std::fs::read_to_string(folder.path().join("signed.json")).unwrap();
+    let signed = SignedStatement::from_value(&serde_json::from_str(&text).unwrap()).unwrap();
+    let to = folder.path().join("to");
+    std::fs::create_dir_all(to.join("signed.json")).unwrap();
+    std::fs::copy(folder.path().join("a.txt"), to.join("a.txt")).unwrap();
+    let refused = write_signed(&to, &signed).unwrap_err();
+    assert!(refused.contains("signed.json"), "{refused}");
+    assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2);
+}

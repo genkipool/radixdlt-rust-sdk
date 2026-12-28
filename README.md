@@ -19,7 +19,7 @@ off-ledger primitives that, until now, only existed in JavaScript/TypeScript. Bu
 | [`radixdlt-rola`](crates/rola) | ROLA off-ledger authentication (drop-in for `@radixdlt/rola`) |
 | [`radixdlt-gate`](crates/gate) | Short-lived credentials from a wallet signature, bound to a key the requester holds (request, offline verification, answers sealed to a one-time key) |
 | [`radixdlt-sign`](crates/sign) | Files and software releases signed with a wallet, without a transaction: the signature says what it is for and is checked offline. Also reads Radix Seal certificates |
-| [`radixdlt-sign-cli`](crates/sign-cli) | `radix-sign`, a **program** that asks the wallet on your phone to sign files or a release, and checks those signatures |
+| [`radixdlt-sign-cli`](crates/sign-cli) | `radix-sign`, a **program** that asks the wallet on your phone to sign files or a software release, and checks those signatures |
 | [`radixdlt-address`](crates/address) | Radix addresses: derive a key's account or identity, encode and read any address |
 | [`radixdlt-keystore`](crates/keystore) | Encrypted Ed25519 keystore (scrypt + AES-256-GCM) |
 | [`radixdlt-gateway-tx`](crates/gateway-tx) | Gateway client + local transaction signing |

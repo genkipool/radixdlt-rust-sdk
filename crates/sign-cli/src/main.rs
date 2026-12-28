@@ -2,15 +2,28 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use radixdlt_connect_auto::WalletConnector;
 use radixdlt_connect_types::qr;
 use radixdlt_i18n::{tr, Lang};
-use radixdlt_sign::release::{Release, Version};
-use radixdlt_sign::{SignedFile, Statement};
+use radixdlt_sign::release::{self, Release, Version};
+use radixdlt_sign::{purpose_holds, SignedFile, Statement};
 use radixdlt_sign_cli::files::{self, Expected, SIGNED};
 use radixdlt_sign_cli::phone;
+
+/// How long a phone is given to hear that it was removed: one whose wallet is open needs a second or
+/// two.
+const TELLING: Duration = Duration::from_secs(20);
+
+const TRUST_HELP: &str = "\
+The accounts whose signature counts, any one of them, in a JSON file:
+
+{ \"network\": 1, \"dapp\": \"account_rdx…\", \"origin\": \"https://…\", \"accounts\": [\"account_rdx…\"] }
+
+The README explains each value:
+https://github.com/genkipool/radixdlt-rust-sdk/tree/main/crates/sign-cli";
 
 /// Signs files with the Radix Wallet on your phone, and checks those signatures.
 ///
@@ -27,6 +40,12 @@ enum Command {
     /// Pairs a phone: shows the QR to scan with its Radix Wallet
     Pair {
         /// A name for the phone
+        #[arg(long, default_value = "phone")]
+        name: String,
+    },
+    /// Removes a paired phone
+    Unpair {
+        /// The name it was paired with
         #[arg(long, default_value = "phone")]
         name: String,
     },
@@ -61,8 +80,16 @@ enum Command {
         /// The program it must be a release of
         #[arg(long, group = "expected")]
         product: Option<String>,
+        /// The version it must be, such as `1.2.3`. Without it, any version is accepted
+        #[arg(
+            long = "release",
+            value_name = "VERSION",
+            requires = "product",
+            conflicts_with = "purpose"
+        )]
+        version: Option<String>,
         /// The accounts whose signature counts
-        #[arg(long, value_name = "FILE")]
+        #[arg(long, value_name = "FILE", long_help = TRUST_HELP)]
         trust: PathBuf,
         /// The file with the signature
         #[arg(default_value = SIGNED)]
@@ -73,8 +100,11 @@ enum Command {
 #[derive(Args)]
 struct Sign {
     /// The accounts whose signature counts. One of them has to sign
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, value_name = "FILE", long_help = TRUST_HELP)]
     trust: PathBuf,
+    /// Replaces the `signed.json` that is already there, whose signature is lost
+    #[arg(long)]
+    replace: bool,
     /// The phone to ask, when several are paired
     #[arg(long, value_name = "NAME")]
     phone: Option<String>,
@@ -86,7 +116,16 @@ struct Sign {
 fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Pair { name } => pair(&name),
+        Command::Unpair { name } => unpair(&name),
         Command::Files { purpose, sign } => run_sign(&sign, |files| {
+            if purpose == release::PURPOSE {
+                return Err(tr!(
+                    Lang::detect(),
+                    "to sign a release, use `radix-sign release`",
+                    "para firmar una versión, usa `radix-sign release`"
+                )
+                .to_string());
+            }
             Statement::new(&purpose, files, Default::default()).map_err(|e| e.to_string())
         }),
         Command::Release {
@@ -95,13 +134,25 @@ fn main() -> ExitCode {
             commit,
             sign,
         } => run_sign(&sign, |files| {
-            let version = Version::parse(&version).ok_or_else(|| {
-                tr!(
+            let version = read_version(&version)?;
+            if !purpose_holds(&product) {
+                return Err(tr!(
                     Lang::detect(),
-                    format!("«{version}» is not a version such as 1.2.3"),
-                    format!("«{version}» no es una versión como 1.2.3")
-                )
-            })?;
+                    format!(
+                        "the product «{product}» is not a word of lower-case letters, digits and hyphens"
+                    ),
+                    format!("el producto «{product}» no es una palabra de minúsculas, cifras y guiones")
+                ));
+            }
+            if ![40, 64].contains(&commit.len())
+                || !commit.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            {
+                return Err(tr!(
+                    Lang::detect(),
+                    format!("«{commit}» is not a full git commit: `git rev-parse HEAD` prints it"),
+                    format!("«{commit}» no es un commit de git completo: `git rev-parse HEAD` lo muestra")
+                ));
+            }
             let release = Release {
                 product,
                 version,
@@ -112,15 +163,24 @@ fn main() -> ExitCode {
         Command::Verify {
             purpose,
             product,
+            version,
             trust,
             signed,
-        } => {
-            let expected = match (&purpose, &product) {
-                (Some(purpose), _) => Expected::Purpose(purpose),
-                (None, product) => Expected::Product(product.as_deref().unwrap_or_default()),
-            };
-            verify(&signed, &trust, expected)
-        }
+        } => version
+            .as_deref()
+            .map(read_version)
+            .transpose()
+            .and_then(|version| {
+                let expected = match &purpose {
+                    Some(purpose) => Expected::Purpose(purpose),
+                    // Without a purpose there is always a product: clap asks for one of the two.
+                    None => Expected::Release {
+                        product: product.as_deref().unwrap_or_default(),
+                        version,
+                    },
+                };
+                verify(&signed, &trust, expected)
+            }),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -129,6 +189,16 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn read_version(text: &str) -> Result<Version, String> {
+    Version::parse(text).ok_or_else(|| {
+        tr!(
+            Lang::detect(),
+            format!("«{text}» is not a version such as 1.2.3"),
+            format!("«{text}» no es una versión como 1.2.3")
+        )
+    })
 }
 
 /// Runs `work` with a connector until it ends or the person stops it.
@@ -165,7 +235,7 @@ fn pair(name: &str) -> Result<(), String> {
                 tr!(
                     lang,
                     "In the Radix Wallet: Settings › Linked Connectors › Link New Connector.",
-                    "En la Radix Wallet: Ajustes › Conectores enlazados › Enlazar nuevo conector."
+                    "En la Radix Wallet, que está en inglés: Settings › Linked Connectors › Link New Connector."
                 )
             );
         })
@@ -178,6 +248,36 @@ fn pair(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn unpair(name: &str) -> Result<(), String> {
+    let lang = Lang::detect();
+    let state = phone::state_path()?;
+    let told = with_wallet(&state, async |wallet| {
+        phone::unpair(wallet, &state, name, TELLING, || {
+            println!(
+                "{}",
+                tr!(
+                    lang,
+                    "If you have the phone, open its Radix Wallet: the connector is removed there too.",
+                    "Si tienes el móvil, abre su Radix Wallet: el conector se quita también allí."
+                )
+            );
+        })
+        .await
+    })?;
+    println!(
+        "{}",
+        match told {
+            true => tr!(lang, format!("Removed: {name}"), format!("Quitado: {name}")),
+            false => tr!(
+                lang,
+                format!("Removed from this computer: {name}. The phone did not answer: if you still have it, remove the connector in its Radix Wallet (Settings › Linked Connectors)."),
+                format!("Quitado de este equipo: {name}. El móvil no contestó: si aún lo tienes, quita el conector en su Radix Wallet (Settings › Linked Connectors).")
+            ),
+        }
+    );
+    Ok(())
+}
+
 fn run_sign(
     sign: &Sign,
     statement: impl FnOnce(Vec<SignedFile>) -> Result<Statement, String>,
@@ -185,6 +285,7 @@ fn run_sign(
     let lang = Lang::detect();
     let trust = files::read_trust(&sign.trust)?;
     let (folder, hashed) = files::hash_files(&sign.files)?;
+    files::may_write(&folder, sign.replace)?;
     let statement = statement(hashed)?;
     println!("{}", tr!(lang, "To sign:", "Para firmar:"));
     print_statement(&statement);
@@ -195,8 +296,8 @@ fn run_sign(
                 "{}",
                 tr!(
                     lang,
-                    "Open the Radix Wallet on the phone and choose the account that signs.",
-                    "Abre la Radix Wallet en el móvil y elige la cuenta que firma."
+                    "Open the Radix Wallet on the phone and choose the account that signs. You have five minutes.",
+                    "Abre la Radix Wallet en el móvil y elige la cuenta que firma. Tienes cinco minutos."
                 )
             );
         })

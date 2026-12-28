@@ -6,8 +6,10 @@ use std::io::Write;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
+use radixdlt_address::{Address, AddressKind, Network};
 use radixdlt_i18n::{tr, Lang};
-use radixdlt_sign::{release, sha256_hex, SignedFile, SignedStatement, Trust, Verified};
+use radixdlt_sign::release::{self, Version};
+use radixdlt_sign::{sha256_hex, SignedFile, SignedStatement, Statement, Trust, Verified};
 use serde::Deserialize;
 
 /// The name of the file with the signature, which goes in the folder of the files it covers.
@@ -29,6 +31,52 @@ struct TrustFile {
 pub fn read_trust(path: &Path) -> Result<Trust, String> {
     let text = std::fs::read_to_string(path).map_err(|e| cannot_read(path, &e))?;
     let file: TrustFile = serde_json::from_str(&text).map_err(|e| cannot_read(path, &e))?;
+    let network = Network::from_id(file.network).ok_or_else(|| {
+        tr!(
+            Lang::detect(),
+            format!(
+                "{}: network {} is not known: use 1 for Mainnet or 2 for Stokenet",
+                path.display(),
+                file.network
+            ),
+            format!(
+                "{}: la red {} no se conoce: pon 1 para Mainnet o 2 para Stokenet",
+                path.display(),
+                file.network
+            )
+        )
+    })?;
+    if file.accounts.is_empty() {
+        return Err(tr!(
+            Lang::detect(),
+            format!(
+                "{}: \"accounts\" is empty: list at least one account that may sign",
+                path.display()
+            ),
+            format!(
+                "{}: \"accounts\" está vacío: pon al menos una cuenta que pueda firmar",
+                path.display()
+            )
+        ));
+    }
+    for account in file.accounts.iter().chain([&file.dapp]) {
+        let read = Address::decode(account, &network);
+        if !read.is_ok_and(|address| address.kind() == AddressKind::Account) {
+            return Err(tr!(
+                Lang::detect(),
+                format!(
+                    "{}: {account:?} is not an account of network {}",
+                    path.display(),
+                    file.network
+                ),
+                format!(
+                    "{}: {account:?} no es una cuenta de la red {}",
+                    path.display(),
+                    file.network
+                )
+            ));
+        }
+    }
     Ok(Trust {
         network_id: file.network,
         dapp: file.dapp,
@@ -68,7 +116,8 @@ pub fn hash_files(paths: &[PathBuf]) -> Result<(PathBuf, Vec<SignedFile>), Strin
                 format!("{}: ese nombre de fichero no se puede firmar", path.display())
             )
         })?;
-        if name == SIGNED {
+        // Some systems do not tell upper and lower case apart: `Signed.json` is the same file there.
+        if name.eq_ignore_ascii_case(SIGNED) {
             return Err(tr!(
                 Lang::detect(),
                 format!("{SIGNED} is where the signature goes: it cannot be one of the files"),
@@ -84,11 +133,35 @@ pub fn hash_files(paths: &[PathBuf]) -> Result<(PathBuf, Vec<SignedFile>), Strin
     Ok((folder.unwrap_or_default(), files))
 }
 
+/// Refuses when `folder` already has a signature, unless `replace` says that it may be lost.
+///
+/// # Errors
+/// That there is one, for a person to read.
+pub fn may_write(folder: &Path, replace: bool) -> Result<(), String> {
+    let path = folder.join(SIGNED);
+    if replace || path.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    Err(tr!(
+        Lang::detect(),
+        format!(
+            "{} already exists: move it elsewhere, or use --replace to lose that signature",
+            path.display()
+        ),
+        format!(
+            "{} ya existe: muévelo a otro sitio, o usa --replace para perder esa firma",
+            path.display()
+        )
+    ))
+}
+
 /// Writes `signed` in `folder`, all at once: a file cut short is never left there.
 ///
 /// # Errors
-/// When it cannot be written.
+/// When it cannot be written, or when one of its files is no longer the one signed: it may have
+/// changed while the phone was asked.
 pub fn write_signed(folder: &Path, signed: &SignedStatement) -> Result<PathBuf, String> {
+    check_files(folder, signed.statement())?;
     let path = folder.join(SIGNED);
     let part = folder.join(format!(".{SIGNED}.{}", std::process::id()));
     let written = File::create(&part)
@@ -114,7 +187,12 @@ pub enum Expected<'a> {
     /// Files signed for this purpose.
     Purpose(&'a str),
     /// A release of this product.
-    Product(&'a str),
+    Release {
+        /// The product.
+        product: &'a str,
+        /// Its version, when it has to be a given one.
+        version: Option<Version>,
+    },
 }
 
 /// Checks the signature at `path`: who signed it, what for, and every file it covers, which must
@@ -133,25 +211,43 @@ pub fn verify(
     let trusts = std::slice::from_ref(trust);
     let verified = match expected {
         Expected::Purpose(purpose) => signed.verify(purpose, trusts),
-        Expected::Product(product) => release::verify(&signed, product, trusts).map(|(_, by)| by),
+        Expected::Release { product, version } => match release::verify(&signed, product, trusts) {
+            Ok((release, _)) if version.is_some_and(|version| version != release.version) => {
+                return Err(tr!(
+                    Lang::detect(),
+                    format!("this is version {}", release.version),
+                    format!("esto es la versión {}", release.version)
+                ));
+            }
+            done => done.map(|(_, by)| by),
+        },
     }
     .map_err(|refusal| {
         let mut why = refusal.to_string();
+        if signed.ignored() > 0 {
+            why.push_str(tr!(
+                Lang::detect(),
+                "\n  some signatures are of a kind that this version of radix-sign does not know",
+                "\n  hay firmas de un tipo que esta versión de radix-sign no conoce"
+            ));
+        }
         for signature in signed.explain(trust) {
             why.push_str(&format!("\n  {signature}"));
         }
         why
     })?;
-    let folder = path.parent().unwrap_or(Path::new("."));
-    for file in signed.statement().files() {
+    check_files(path.parent().unwrap_or(Path::new(".")), signed.statement())?;
+    Ok((signed, verified))
+}
+
+/// Checks that every file of `statement` is in `folder`, as it was signed.
+fn check_files(folder: &Path, statement: &Statement) -> Result<(), String> {
+    for file in statement.files() {
         let path = folder.join(&file.name);
         let content = File::open(&path).map_err(|e| cannot_read(&path, &e))?;
-        signed
-            .statement()
-            .check(&file.name, content)
-            .map_err(|e| e.to_string())?;
+        statement.check(&file.name, content).map_err(|e| e.to_string())?;
     }
-    Ok((signed, verified))
+    Ok(())
 }
 
 fn cannot_read(path: &Path, error: &dyn std::fmt::Display) -> String {

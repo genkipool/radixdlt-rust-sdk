@@ -53,7 +53,7 @@ minor versions may contain breaking changes.
   one spelling.
 - **`radixdlt-sign-cli`**, a new program, `radix-sign`: pairs a phone with a QR, asks its Radix Wallet to
   sign files or a software release, and checks those signatures without a connection. It writes a
-  signature only when it is of those files and of an account in the list.
+  signature only when it is of those files and of one of the accounts that may sign.
 
 ## [connector-v0.9.9] - 2026-11-03
 

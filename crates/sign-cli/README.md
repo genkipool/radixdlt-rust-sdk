@@ -23,8 +23,8 @@ cargo install --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign
    radix-sign pair
    ```
 
-2. **Say whose signature counts**, in a file such as `trust.json`. Whoever checks the signature needs the
-   same file:
+2. **Say whose signature counts**, in a file such as `trust.json`. One of these accounts has to sign, and
+   whoever checks the signature needs the same file:
 
    ```json
    {
@@ -35,9 +35,16 @@ cargo install --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign
    }
    ```
 
-   `network` is 1 for Mainnet and 2 for Stokenet. `dapp` is the account of your dApp definition, and
-   `origin` is a website that it claims: the wallet refuses to sign when they do not match, unless its
-   developer mode is on.
+   - `network` is 1 for Mainnet and 2 for Stokenet.
+   - `dapp` is your [dApp definition](https://docs.radixdlt.com/docs/dapp-definition-setup/): the account
+     that stands for your project on the ledger.
+   - `origin` is the website of your project. The dApp definition has to name the website in
+     `claimed_websites`, and the website has to name the account in its `/.well-known/radix.json`. If either
+     is missing, the wallet does not sign.
+   - `accounts` are the accounts that may sign. Each one needs an Ed25519 key, which every account created in
+     the Radix Wallet has; those that come from the Olympia network do not.
+
+   To try the program without a website, turn on Developer Mode in the wallet.
 
 3. **Sign.** The program shows what it is about to ask for, and the wallet asks which account signs:
 
@@ -47,8 +54,9 @@ cargo install --git https://github.com/genkipool/radixdlt-rust-sdk radixdlt-sign
      --commit "$(git rev-parse HEAD)" example-linux.tar.gz
    ```
 
-   The signature is written as `signed.json`, in the folder of the files. If the account is not in the
-   list, or the signature is not of those files, nothing is written.
+   Each command writes its signature as `signed.json`, in the folder of the files, so keep each set of files
+   in its own folder: a second signature in the same one needs `--replace`, and the first is lost. If the
+   account is not in the list, or the signature is not of those files, nothing is written.
 
 ## Check
 
@@ -58,15 +66,34 @@ signature covers, which must be in the same folder as `signed.json`:
 ```sh
 radix-sign verify --trust trust.json --purpose document
 radix-sign verify --trust trust.json --product example
+radix-sign verify --trust trust.json --product example --release 1.2.3 downloads/signed.json
 ```
 
-It ends with an error if anything does not match.
+It ends with an error if anything does not match. Two things are up to whoever checks:
 
-## Where the paired phone is kept
+- **Where `trust.json` comes from.** Get it once from whoever signs, by another way than the files, and keep
+  it. If it is downloaded with the files, whoever can change the files can also change the list, and `verify`
+  accepts the changed files.
+- **Which version it is.** `--product` accepts any signed version, also an old one. Say which one you expect
+  with `--release`, or look at the `version` that `verify` shows.
 
-In `radix-sign/connector.json`, in your configuration folder (`~/.config` on Linux). To keep it elsewhere,
-set `RADIX_SIGN_HOME`. That file lets a program send requests to your phone; it cannot sign anything
-without you.
+## The paired phones
+
+They are kept in `radix-sign/connector.json`, in your configuration folder (`~/.config` on Linux). To
+keep them elsewhere, set `RADIX_SIGN_HOME`. Do not share that file: with it, a program can send requests to
+your phone, although nothing is signed until you accept.
+
+To stop using a phone, or if you lose it:
+
+```sh
+radix-sign unpair
+```
+
+If the phone has its Radix Wallet open, the connector is removed there too. Otherwise, remove it there by hand,
+in Settings → Linked Connectors.
+
+To pair several phones, give each one a name with `radix-sign pair --name NAME`. Then `--phone NAME` says
+which one has to sign, and `radix-sign unpair --name NAME` removes it.
 
 ## License
 

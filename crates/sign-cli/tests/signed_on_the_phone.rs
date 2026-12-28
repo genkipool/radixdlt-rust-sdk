@@ -8,15 +8,23 @@ mod support;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use radixdlt_connect_auto::{MobileWalletConnector, WalletConnector, WebrtcConnector};
 use radixdlt_sign::release::{Release, Version};
 use radixdlt_sign::Trust;
 use radixdlt_sign_cli::files::{hash_files, read_trust, verify, write_signed, Expected};
-use radixdlt_sign_cli::phone::{pair, sign};
+use radixdlt_sign_cli::phone::{pair, sign, unpair};
 use serde_json::json;
 use support::*;
 use tempfile::TempDir;
+
+fn a_release_of(product: &str) -> Expected<'_> {
+    Expected::Release {
+        product,
+        version: None,
+    }
+}
 
 async fn connector(relay: &LocalRelay, folder: &Path) -> WalletConnector {
     // A signaling server that nobody answers at: iroh carries everything.
@@ -80,6 +88,12 @@ impl Setup {
         read_trust(&self.path("trust.json")).unwrap()
     }
 
+    fn nothing_is_left_of_the_phone(&self) {
+        let kept = std::fs::read_to_string(self.path("home/connector.json")).unwrap();
+        assert!(!kept.contains(&hex::encode(&self.password)), "{kept}");
+        assert!(!kept.contains(&self.phone.public_key_hex()), "{kept}");
+    }
+
     /// Asks the phone, which answers with `handler`, to sign both files as a release.
     async fn sign(&self, trust: &Trust, handler: Handler) -> Result<PathBuf, String> {
         let running = self.phone.connect(&self.password, &self.relay.url, handler).await;
@@ -104,17 +118,17 @@ async fn a_release_is_signed_on_the_phone_and_then_checked() {
     let trust = setup.trust(&account);
     let signed = setup.sign(&trust, answers_rola()).await.unwrap();
 
-    let (_, by) = verify(&signed, &trust, Expected::Product("example")).unwrap();
+    let (_, by) = verify(&signed, &trust, a_release_of("example")).unwrap();
     assert_eq!(by.accounts, [account]);
-    verify(&signed, &trust, Expected::Product("another")).unwrap_err();
+    verify(&signed, &trust, a_release_of("another")).unwrap_err();
     verify(&signed, &trust, Expected::Purpose("document")).unwrap_err();
     let other = setup.trust(&SimWallet::default().account_address());
-    verify(&signed, &other, Expected::Product("example")).unwrap_err();
+    verify(&signed, &other, a_release_of("example")).unwrap_err();
 
     std::fs::write(setup.path("b.txt"), "changed").unwrap();
-    verify(&signed, &trust, Expected::Product("example")).unwrap_err();
+    verify(&signed, &trust, a_release_of("example")).unwrap_err();
     std::fs::remove_file(setup.path("b.txt")).unwrap();
-    verify(&signed, &trust, Expected::Product("example")).unwrap_err();
+    verify(&signed, &trust, a_release_of("example")).unwrap_err();
 }
 
 #[tokio::test]
@@ -137,6 +151,43 @@ async fn nothing_is_written_when_the_signature_is_of_something_else() {
     });
     setup.sign(&trust, of_something_else).await.unwrap_err();
     assert!(!setup.path("signed.json").exists());
+}
+
+#[tokio::test]
+async fn nothing_is_written_when_a_file_changes_while_the_phone_is_asked() {
+    let setup = Setup::new().await;
+    let trust = setup.trust(&setup.phone.account_address());
+    let file = setup.path("a.txt");
+    let changes_it: Handler = Arc::new(move |wallet: &SimWallet, request| {
+        std::fs::write(&file, "changed").unwrap();
+        Reply::Now(wallet.rola_answer(request))
+    });
+    let refused = setup.sign(&trust, changes_it).await.unwrap_err();
+    assert!(refused.contains("a.txt"), "{refused}");
+    assert!(!setup.path("signed.json").exists());
+}
+
+#[tokio::test]
+async fn what_the_phone_sends_cannot_give_orders_to_the_terminal() {
+    let setup = Setup::new().await;
+    let trust = setup.trust(&setup.phone.account_address());
+    let message: Handler = Arc::new(|_: &SimWallet, request| {
+        Reply::Now(
+            json!({ "discriminator": "failure", "interactionId": request["interactionId"], "error": "x", "message": "\u{1b}[2J" }),
+        )
+    });
+    let account: Handler = Arc::new(|wallet: &SimWallet, request| {
+        let mut answer = wallet.rola_answer(request);
+        let proof = &mut answer["items"]["oneTimeAccounts"]["proofs"][0];
+        proof["accountAddress"] = json!("\u{1b}[2J");
+        proof["proof"]["curve"] = json!("secp256k1");
+        Reply::Now(answer)
+    });
+    for hostile in [message, account] {
+        let refused = setup.sign(&trust, hostile).await.unwrap_err();
+        assert!(refused.contains("\\u{1b}[2J"), "{refused}");
+        assert!(!refused.contains('\u{1b}'), "{refused}");
+    }
 }
 
 #[tokio::test]
@@ -169,6 +220,39 @@ async fn a_second_phone_needs_another_name_and_then_has_to_be_chosen() {
     assert!(refused.contains("mine, other"), "{refused}");
 }
 
+#[tokio::test]
+async fn a_phone_that_is_removed_is_told_and_leaves_nothing_here() {
+    let setup = Setup::new().await;
+    let state = setup.path("home/connector.json");
+    let refused = unpair(&setup.connector, &state, "other", WAIT, || ())
+        .await
+        .unwrap_err();
+    assert!(refused.contains("mine"), "{refused}");
+
+    let running = setup
+        .phone
+        .connect(&setup.password, &setup.relay.url, never_answers())
+        .await;
+    assert!(unpair(&setup.connector, &state, "mine", WAIT, || ())
+        .await
+        .unwrap());
+    let told = running.wait_for_requests(1).await;
+    assert!(told.contains(&json!({ "discriminator": "linkRemoved" })));
+    running.close().await;
+    setup.nothing_is_left_of_the_phone();
+}
+
+#[tokio::test]
+async fn a_phone_that_does_not_answer_is_removed_here() {
+    let setup = Setup::new().await;
+    let state = setup.path("home/connector.json");
+    let wait = Duration::from_millis(500);
+    assert!(!unpair(&setup.connector, &state, "mine", wait, || ())
+        .await
+        .unwrap());
+    setup.nothing_is_left_of_the_phone();
+}
+
 #[test]
 fn files_that_cannot_be_signed_together_are_refused() {
     let folder = tempfile::tempdir().unwrap();
@@ -179,6 +263,8 @@ fn files_that_cannot_be_signed_together_are_refused() {
     }
     hash_files(&[path("a"), path("sub/b")]).unwrap_err();
     hash_files(&[path("a"), path("signed.json")]).unwrap_err();
+    std::fs::write(path("Signed.json"), "x").unwrap();
+    hash_files(&[path("Signed.json")]).unwrap_err();
     hash_files(&[path("missing")]).unwrap_err();
     assert_eq!(hash_files(&[path("a")]).unwrap().1.len(), 1);
 }

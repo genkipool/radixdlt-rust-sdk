@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ed25519_dalek::SigningKey;
-use radixdlt_connect_auto::{DappContext, Identity, Link, LinkState, WalletConnector};
+use radixdlt_connect_auto::{DappContext, Identity, Link, LinkState, Removal, WalletConnector};
 use radixdlt_connect_types::{extract_proofs, AccountsWanted, Quantity};
 use radixdlt_i18n::{tr, Lang};
 use radixdlt_sign::{Signature, SignatureState, SignedStatement, Statement, Trust};
@@ -65,12 +65,44 @@ pub async fn pair(
             PAIRING,
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| printable(&e.to_string()))?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     state.add_or_replace_link(paired.into_link(&password, Some(label.to_string()), now.to_string()));
     save(state_path, &state)
+}
+
+/// Removes the phone called `name` from this computer, and tells its Radix Wallet, which then removes
+/// the connector too. Whether it was told within `wait`: in a phone that cannot be reached, somebody
+/// has to remove it. `known` is called once the phone is known and before it is told.
+///
+/// # Errors
+/// Why it was not removed, for a person to read.
+pub async fn unpair(
+    wallet: &WalletConnector,
+    state_path: &Path,
+    name: &str,
+    wait: Duration,
+    known: impl FnOnce(),
+) -> Result<bool, String> {
+    let link = choose(state_path, Some(name))?;
+    known();
+    let removal = wallet
+        .clone()
+        .with_state(state_path)
+        .remove_link(&link.wallet_public_key, wait)
+        .await
+        .map_err(|e| printable(&e.to_string()))?;
+    if removal == Removal::Told {
+        return Ok(true);
+    }
+    // The connector keeps the key of the link to tell the phone later. This program does not stay
+    // running to do so.
+    let mut state = load(state_path)?;
+    state.forget_retired(&link.password);
+    save(state_path, &state)?;
+    Ok(false)
 }
 
 /// Asks the phone to sign `statement` with one of the accounts of `trust`, and returns it signed.
@@ -97,7 +129,7 @@ pub async fn sign(
     let answer = wallet
         .request_unauthorized(&link, Some(&wanted), None, &context, SIGNING)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| printable(&e.to_string()))?;
     let signature = signature_of(&answer, trust)?;
     let signed = SignedStatement::new(statement, vec![signature]).map_err(|e| e.to_string())?;
     match signed.explain(trust).first() {
@@ -108,12 +140,17 @@ pub async fn sign(
 }
 
 fn signature_of(answer: &Value, trust: &Trust) -> Result<Signature, String> {
-    let proofs = extract_proofs(answer).map_err(|e| e.to_string())?;
+    let proofs = extract_proofs(answer).map_err(|e| printable(&e.to_string()))?;
     let (account, proof) = proofs.into_iter().next().ok_or_else(no_proof)?;
+    let ed25519 = proof.get("curve").and_then(Value::as_str) == Some("curve25519");
     let signed = serde_json::json!({
         "account": account, "dapp": trust.dapp, "origin": trust.origin, "proof": proof,
     });
+    let account = printable(&account);
     Signature::from_value(&signed).ok_or_else(|| {
+        if ed25519 {
+            return no_proof();
+        }
         tr!(
             Lang::detect(),
             format!(
@@ -122,6 +159,18 @@ fn signature_of(answer: &Value, trust: &Trust) -> Result<Signature, String> {
             format!("{account}: solo pueden firmar las cuentas con clave Ed25519, no las de la red Olympia")
         )
     })
+}
+
+/// `text` with what would give orders to the terminal escaped: some of it comes from the phone.
+fn printable(text: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '"' | '\'' | '\\' => safe.push(c),
+            _ => safe.extend(c.escape_debug()),
+        }
+    }
+    safe
 }
 
 fn no_proof() -> String {
@@ -201,14 +250,47 @@ fn new_state(path: &Path) -> Result<LinkState, String> {
             .create(folder)
             .map_err(|e| format!("{}: {e}", folder.display()))?;
     }
+    // The folder may have been there before, open to others: the file is never readable by them.
+    let mut file = std::fs::OpenOptions::new();
+    file.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
+    file.open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     save(path, &state)?;
     Ok(state)
 }
 
 fn load(path: &Path) -> Result<LinkState, String> {
-    LinkState::load(&path.to_string_lossy()).map_err(|e| e.to_string())
+    LinkState::load(&path.to_string_lossy()).map_err(|e| {
+        tr!(
+            Lang::detect(),
+            format!("{} cannot be used ({e}). If it is damaged, delete it and pair the phone again with `radix-sign pair`", path.display()),
+            format!("no se puede usar {} ({e}). Si está dañado, bórralo y vuelve a enlazar el móvil con `radix-sign pair`", path.display())
+        )
+    })
 }
 
 fn save(path: &Path, state: &LinkState) -> Result<(), String> {
     state.save(&path.to_string_lossy()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_new_state_has_its_own_key() {
+        let folder = tempfile::tempdir().unwrap();
+        let key = |name: &str| new_state(&folder.path().join(name)).unwrap().identity.private_key;
+        assert_ne!(key("a.json"), key("b.json"));
+    }
+
+    #[test]
+    fn what_the_phone_says_gives_no_orders_to_the_terminal() {
+        assert_eq!(printable("no\u{1b}[2J\u{202e}\n"), "no\\u{1b}[2J\\u{202e}\\n");
+        assert_eq!(
+            printable("la wallet no se conectó: \"it's\""),
+            "la wallet no se conectó: \"it's\""
+        );
+    }
 }

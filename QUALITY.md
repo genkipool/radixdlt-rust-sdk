@@ -28,8 +28,8 @@ scripts/qa/all.sh
 
 ## There is more than one workspace
 
-`connect`, `connect-iroh` and `connector-mcp` have workspaces of their own: the webrtc and
-Scrypto trees pin `regex` to ranges that do not overlap, so they cannot resolve together.
+`connect`, `connect-auto`, `connect-iroh`, `connect-webrtc`, `connector-mcp` and `sign-cli` have
+workspaces of their own: the webrtc and Scrypto trees pin `regex` to ranges that do not overlap, so they cannot resolve together.
 `cargo <anything>` at the root does **not** see them, which is why every gate goes through
 `scripts/qa/for-each-workspace.sh`.
 

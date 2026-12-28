@@ -11,7 +11,8 @@ trees cannot be resolved together):
   `keystore`, `gateway-tx`, `sdk`;
 - `crates/connect` — its own workspace (WebRTC dependency tree);
 - `crates/connect-iroh` — its own workspace (QUIC/iroh dependency tree);
-- `crates/connector-mcp` — its own workspace (depends on the WebRTC tree);
+- `crates/connect-webrtc` and `crates/connect-auto` — a workspace each (the same trees);
+- `crates/connector-mcp` and `crates/sign-cli` — a workspace each (they depend on the WebRTC tree);
 - `conformance/address` — its own workspace, never published: checks `radixdlt-address`
   byte for byte against the official Radix library, which must stay out of what ships.
 
