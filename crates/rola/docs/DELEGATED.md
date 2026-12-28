@@ -4,13 +4,16 @@
 
 Status: reflects `crates/rola/src/{delegation,signed,canonical}.rs`. The test vectors are in
 [`tests/vectors/delegated-v1.json`](../tests/vectors/delegated-v1.json). This crate and PamAuthority's
-verifier in TypeScript check them and give the same results.
+verifier check them and give the same results.
 
-Radix signs with Ed25519 (or secp256k1). The security hardware that comes with computers and phones,
-such as a TPM 2.0, Apple's Secure Enclave or a passkey (WebAuthn), signs with **P-256** and does not let
-the key out. Delegated ROLA joins the two: an account key and an identity key of Radix sign **once** that
-a P-256 key answers for their two addresses, and are then destroyed. The signed text is the *delegation
-certificate*.
+Radix signs with Ed25519 (or secp256k1). A TPM 2.0, Apple's Secure Enclave and passkeys (WebAuthn) sign
+with **P-256** instead. The key of a TPM or of the Secure Enclave cannot leave the hardware, but some
+passkeys are copied to other devices of their owner.
+
+Delegated ROLA makes it possible to use a P-256 key with Radix addresses. An account key and an identity key
+sign, one single time, a text that says that the P-256 key answers for the address of the account and for the
+address of the identity. The account key and the identity key are then destroyed. The signed text is the
+*delegation certificate*.
 
 ---
 
@@ -21,7 +24,7 @@ sequenceDiagram
   participant D as Device (installer)
   participant H as Hardware (TPM / Enclave / passkey)
   participant V as Verifier
-  D->>H: create a P-256 key that cannot be exported
+  D->>H: create a P-256 key
   H-->>D: public key (SEC1, compressed)
   D->>D: create the account and identity Ed25519 keys in memory
   D->>D: sign the certificate with both keys, then erase them
@@ -33,7 +36,7 @@ sequenceDiagram
   V->>V: check the certificate, then the signature
 ```
 
-An *agent* is a program that signs by itself.
+An *agent* is a program that signs without a person taking part.
 
 ## 2. The delegation certificate
 
@@ -64,14 +67,17 @@ An *agent* is a program that signs by itself.
 | `account`, `identity` | The two addresses that the P-256 key answers for |
 | `delegate` | `alg` is `"p256"`; `key` is the public key, a compressed SEC1 point of 33 bytes, in hex |
 | `kind` | Where the P-256 key is: `"tpm"`, `"secure-enclave"` or `"webauthn"` |
-| `rpId` | The WebAuthn relying party. Only with `"webauthn"`, and then it is required |
+| `rpId` | The WebAuthn relying party: the site or the program that the key was created for, such as `pam.example`. Only with `"webauthn"`, and then it is required |
 | `subject` | Who signs: `"person"` or `"agent"` |
 | `purposes` | What the agent may sign for ([section 4](#4-verification-verify_signed)). Only with `"agent"`, and then it is required |
-| `label` | The user name in the operating system, or the name in the invitation |
+| `label` | The name of the person or of the agent, for example their user name in the operating system |
 | `device` | The name of the device |
 | `createdAt` | When it was created, in Unix seconds |
 | `attestation` | Optional: what the hardware states about the key, as text. `verify_signed` does not check it |
 | `signatures` | One signature by the account key and one by the identity key. `publicKey` (32 bytes) and `signature` (64 bytes) are Ed25519, in hex |
+
+Hex, including that of the signature in [section 3](#3-the-delegated-proof), is written in lower case: upper
+case is refused. A field that is not needed is left out: with the value `null` it is refused.
 
 **Signed bytes**
 
@@ -79,19 +85,23 @@ An *agent* is a program that signs by itself.
 digest = blake2b_256( "pamauthority-delegation/v1\n" ‖ canonical(certificate without "signatures") )
 ```
 
-`canonical` is the JSON text with the keys of every object, at any depth, sorted by UTF-16 code units
-(the default `sort()` of JavaScript), without spaces, and with strings escaped as `JSON.stringify` does
-it. Numbers are integers from -(2^53 - 1) to 2^53 - 1; any other number makes the certificate invalid.
+`canonical` is the JSON text, in UTF-8, with the keys of every object, at any depth, sorted by UTF-16 code
+units (the default `sort()` of JavaScript), without spaces, and with strings escaped as `JSON.stringify`
+does it. Numbers are integers from -(2^53 - 1) to 2^53 - 1; any other number makes the certificate invalid.
 
 **A certificate is valid if all of this is true:**
 
 1. it has the fields of the table and no others, `v` is `1` and `alg` is `"p256"`;
 2. `rpId` is there only if `kind` is `"webauthn"`, and `purposes` only if `subject` is `"agent"`; in those
    cases they cannot be missing;
-3. `delegate.key` is a valid P-256 point;
+3. `delegate.key` is a valid P-256 point and starts with `02` or `03`;
 4. `Ed25519.verify_strict(signatures.account.publicKey, digest)` accepts the account signature, and
    `virtual_account_address(publicKey, network)` is `account`;
 5. the same for the identity signature, with `virtual_identity_address` and `identity`.
+
+The address of a public key is the bech32m encoding of 30 bytes: a type byte (`0x51` for an account, `0x52`
+for an identity) and the last 29 bytes of the Blake2b-256 of the public key. The prefix is `account_rdx` or
+`identity_rdx` on Mainnet, and `account_tdx_2_` or `identity_tdx_2_` on Stokenet.
 
 The text before the JSON keeps a certificate from being mistaken for a ROLA message: what is hashed for a
 ROLA message starts with the byte `R`.
@@ -124,7 +134,8 @@ With `webauthn`:
 }
 ```
 
-`delegation` is the whole certificate, with its `signatures`.
+`delegation` is the whole certificate, with its `signatures`. A proof with both `signature` and `webauthn` is
+refused.
 
 | `kind` | `signature` | Signed bytes (ECDSA P-256 with SHA-256) |
 |---|---|---|
@@ -139,11 +150,12 @@ The ROLA message is the 32 bytes of the [ROLA specification](SPEC.md):
 **With WebAuthn**, the verifier also requires:
 
 - the first 32 bytes of `authenticatorData` are `SHA-256(rpId)`;
-- its flags **UP and UV** are set: the person was there and gave fingerprint or PIN;
+- the flags are the next byte, number 33. **UP** (`0x01`) and **UV** (`0x04`) must be set: the person was
+  there and gave fingerprint or PIN;
 - in `clientDataJSON`, `type` is `"webauthn.get"`, `challenge` is the ROLA message in base64url without
   padding, `origin` is the origin of the request, and `crossOrigin` is not `true`.
 
-If the flag `BE` is set (the passkey can be copied to other devices), the signature is accepted and
+If the flag `BE` (`0x08`) is set (the passkey can be copied to other devices), the signature is accepted and
 `verify_signed` says so in `backup_eligible`: each company decides if that is good enough.
 
 ## 4. Verification: `verify_signed`
@@ -168,9 +180,9 @@ PamAuthority, the access control system for which this format was made, uses the
 
 | `purpose` | What it opens |
 |---|---|
-| `login` | A machine: ssh, console or Windows |
-| `web` | The web panel of PamAuthority |
-| `approve` | The approval of another person's request |
+| `login` | A machine: ssh, console, `sudo` or Windows |
+| `web` | The web panel of PamAuthority, and the applications that people sign in to with PamAuthority |
+| `approve` | The approval of another person's request, or of a change to the company |
 | `net` | A router or other network device |
 | `kube` | Kubernetes |
 | `aws` | AWS |
@@ -179,11 +191,13 @@ PamAuthority, the access control system for which this format was made, uses the
 ## 5. Security notes
 
 - The two Ed25519 keys exist only while the certificate is being signed, in memory that is then erased.
-  Nothing secret is ever written: the certificate is public, and the P-256 key cannot leave the hardware.
-- A signature cannot be used again, nor on another site or in another dApp: the ROLA message prevents it,
-  because it includes the challenge, the dApp and the origin.
+  Nothing secret is ever written: the certificate is public, and the P-256 key does not leave the hardware.
+  The exception is passkeys that are copied to other devices (flag `BE`, [section 3](#3-the-delegated-proof)).
+- A signature is valid only for its challenge, its dApp and its origin, because the ROLA message includes all
+  three. The verifier must accept each challenge only once and only for a short time: `verify_signed` does not
+  remember the challenges already used, and with the same challenge it accepts the same signature again.
 - The device decides who may ask the hardware to sign, and this format does not cover it. A person gives
   fingerprint or PIN. For an agent, the device can limit which service asks, for which purposes and how
-  often, and require that the system started without changes.
+  often, and require that the way the system starts has not changed since the key was created.
 - A delegated signature is valid **only for programs that understand delegated ROLA**. It cannot sign
   Radix transactions.

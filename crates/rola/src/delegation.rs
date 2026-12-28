@@ -1,8 +1,8 @@
 //! The delegation certificate of delegated ROLA (`docs/DELEGATED.md`, §2).
 //!
 //! An account key and an identity key, both Ed25519 and both used ONCE, sign that from now on
-//! a P-256 key — one that lives in a TPM, a Secure Enclave or a passkey and cannot be copied —
-//! answers for their two addresses. The two keys are then destroyed: the certificate is all
+//! a P-256 key — one that lives in a TPM, a Secure Enclave or a passkey — answers for their two
+//! addresses. The two keys are then destroyed: the certificate is all
 //! that is left of them, and it is public.
 
 use std::collections::BTreeSet;
@@ -11,7 +11,7 @@ use blake2::digest::consts::U32;
 use blake2::{Blake2b, Digest};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use radixdlt_address::{virtual_account_address, virtual_identity_address};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
 
 use crate::canonical::canonical_json;
@@ -82,17 +82,22 @@ struct Wire {
     identity: String,
     delegate: Delegate,
     kind: DelegateKind,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     rp_id: Option<String>,
     subject: Subject,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     purposes: Option<Vec<String>>,
     label: String,
     device: String,
     created_at: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     attestation: Option<String>,
     signatures: RootSignatures,
+}
+
+/// An optional field that is there holds a value: `null` is refused, not read as "absent".
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(field: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(field).map(Some)
 }
 
 /// A delegation certificate whose two signatures have been checked.
@@ -114,7 +119,7 @@ pub struct Delegation {
     pub subject: Subject,
     /// What an agent may sign for. Empty for a person, who is not limited by the certificate.
     pub purposes: BTreeSet<String>,
-    /// The name it was created with: the operating-system user, or the invitation's.
+    /// The name of the person or of the agent, for example their user in the operating system.
     pub label: String,
     /// The machine it was created on.
     pub device: String,
@@ -203,7 +208,7 @@ pub struct Issue<'a> {
     pub rp_id: Option<&'a str>,
     /// `None` for a person; the purposes an agent may sign for.
     pub agent_purposes: Option<&'a [&'a str]>,
-    /// The operating-system user (or the invitation's name).
+    /// The name of the person or of the agent, for example their user in the operating system.
     pub label: &'a str,
     /// The machine.
     pub device: &'a str,
@@ -273,11 +278,24 @@ fn digest_of(certificate: &Value) -> Result<[u8; 32], SignedError> {
     Ok(hasher.finalize().into())
 }
 
+/// Exactly `N` bytes written in lower-case hex: each value has one spelling, and every verifier of
+/// the format accepts the same ones.
+pub(crate) fn lower_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
+    if text.bytes().any(|b| b.is_ascii_uppercase()) {
+        return None;
+    }
+    hex::decode(text).ok()?.try_into().ok()
+}
+
 fn delegate_key(hex_key: &str) -> Result<[u8; 33], SignedError> {
-    let bytes: [u8; 33] = hex::decode(hex_key)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or_else(|| SignedError::Malformed("delegation: key is not 33 bytes of hex".into()))?;
+    let bytes: [u8; 33] = lower_hex(hex_key)
+        .ok_or_else(|| SignedError::Malformed("delegation: key is not 33 bytes of lower-case hex".into()))?;
+    // `from_sec1_bytes` also reads the 33 bytes of a "compact" point, which start with `05`.
+    if !matches!(bytes[0], 0x02 | 0x03) {
+        return Err(SignedError::Malformed(
+            "delegation: key is not a compressed point".into(),
+        ));
+    }
     p256::ecdsa::VerifyingKey::from_sec1_bytes(&bytes)
         .map_err(|_| SignedError::Malformed("delegation: key is not a P-256 point".into()))?;
     Ok(bytes)
@@ -290,14 +308,8 @@ fn check_root(
     network: u8,
     derive: fn(&str, u8) -> Result<String, radixdlt_address::AddressError>,
 ) -> Result<(), SignedError> {
-    let key: [u8; 32] = hex::decode(&root.public_key)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or(SignedError::RootSignature)?;
-    let signature: [u8; 64] = hex::decode(&root.signature)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or(SignedError::RootSignature)?;
+    let key: [u8; 32] = lower_hex(&root.public_key).ok_or(SignedError::RootSignature)?;
+    let signature: [u8; 64] = lower_hex(&root.signature).ok_or(SignedError::RootSignature)?;
     VerifyingKey::from_bytes(&key)
         .map_err(|_| SignedError::RootSignature)?
         .verify_strict(digest, &Signature::from_bytes(&signature))
@@ -425,6 +437,46 @@ pub(crate) mod tests {
             Delegation::verify(&bent),
             Err(SignedError::Malformed(_))
         ));
+    }
+
+    /// Signs `cert` again after a change, as its two keys would.
+    fn signed_again(mut cert: Value) -> Value {
+        let digest = digest_of(&cert).unwrap();
+        for (who, seed) in [("account", 1), ("identity", 2)] {
+            let signature = SigningKey::from_bytes(&[seed; 32]).sign(&digest);
+            cert["signatures"][who]["signature"] = json!(hex::encode(signature.to_bytes()));
+        }
+        cert
+    }
+
+    /// Each change is well signed, so only the rule about the form can refuse it.
+    #[test]
+    fn null_fields_upper_case_hex_and_other_points_are_refused() {
+        let (_, cert) = person();
+        assert!(Delegation::verify(&signed_again(cert.clone())).is_ok());
+        for field in ["rpId", "purposes", "attestation"] {
+            let mut bent = cert.clone();
+            bent[field] = Value::Null;
+            let refused = Delegation::verify(&signed_again(bent));
+            assert!(matches!(refused, Err(SignedError::Malformed(_))), "{field}");
+        }
+        let key = cert["delegate"]["key"].as_str().unwrap();
+        for other in [key.to_uppercase(), format!("05{}", &key[2..])] {
+            let mut bent = cert.clone();
+            bent["delegate"]["key"] = json!(other);
+            let refused = Delegation::verify(&signed_again(bent));
+            assert!(matches!(refused, Err(SignedError::Malformed(_))), "{other}");
+        }
+        for (who, field) in [("account", "publicKey"), ("identity", "signature")] {
+            let mut bent = cert.clone();
+            let upper = bent["signatures"][who][field].as_str().unwrap().to_uppercase();
+            bent["signatures"][who][field] = json!(upper);
+            assert_eq!(
+                Delegation::verify(&bent),
+                Err(SignedError::RootSignature),
+                "{who}"
+            );
+        }
     }
 
     #[test]

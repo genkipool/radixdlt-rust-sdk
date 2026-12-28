@@ -17,8 +17,8 @@
 //! # The key of the account
 //!
 //! Everything is checked offline, and only with the key that the account's address derives from.
-//! **Changing the keys of the account on the ledger does not cancel that one**: it is still accepted
-//! here, and the new ones never are. If it is stolen, take the account out of [`Trust`] and publish
+//! **Changing the keys of the account on the ledger does not cancel that original key**: it is still
+//! accepted here, and the new ones never are. If it is stolen, take the account out of [`Trust`] and publish
 //! that change.
 //!
 //! # The origin

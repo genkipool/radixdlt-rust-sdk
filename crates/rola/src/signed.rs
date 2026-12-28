@@ -14,7 +14,7 @@ use radixdlt_i18n::{tr, Lang};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::delegation::{DelegateKind, Delegation};
+use crate::delegation::{lower_hex, DelegateKind, Delegation};
 use crate::{signature_message, verify_account_proof, verify_persona_proof, AccountProof, RolaError};
 
 /// WebAuthn flags (authenticator data, byte 32): user present, user verified, backup eligible.
@@ -184,14 +184,16 @@ impl SignedProof {
             .get("delegation")
             .cloned()
             .ok_or_else(|| SignedError::Malformed("delegation missing".into()))?;
-        let signature = match proof.get("webauthn") {
-            Some(assertion) => webauthn_of(assertion)?,
-            None => DelegateSignature::Raw(
-                hex::decode(text("signature"))
-                    .ok()
-                    .and_then(|b| b.try_into().ok())
-                    .ok_or_else(|| SignedError::Malformed("signature is not 64 bytes of hex".into()))?,
-            ),
+        let signature = match (proof.get("webauthn"), proof.get("signature")) {
+            (Some(assertion), None) => webauthn_of(assertion)?,
+            (None, _) => DelegateSignature::Raw(lower_hex(&text("signature")).ok_or_else(|| {
+                SignedError::Malformed("signature is not 64 bytes of lower-case hex".into())
+            })?),
+            (Some(_), Some(_)) => {
+                return Err(SignedError::Malformed(
+                    "one signature: webauthn or signature".into(),
+                ))
+            }
         };
         Ok(SignedProof(Shape::Delegated {
             delegation,

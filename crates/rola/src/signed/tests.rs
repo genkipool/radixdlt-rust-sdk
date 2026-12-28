@@ -391,3 +391,21 @@ fn errors_read_in_both_languages() {
         assert!(!e.to_string().is_empty());
     }
 }
+
+/// One signature, and one way to write it: the rest of each proof is genuine.
+#[test]
+fn an_upper_case_signature_or_two_signatures_are_refused() {
+    let (hardware, cert) = person();
+    let (account, _) = addresses(&cert);
+    let mut upper = raw_proof(&hardware, &cert);
+    upper["signature"] = json!(upper["signature"].as_str().unwrap().to_uppercase());
+    let (hardware, cert, passkey_account) = passkey();
+    let mut both = webauthn_proof(&hardware, &cert, &GOOD);
+    both["signature"] = raw_proof(&hardware, &cert)["signature"].clone();
+    for (address, bent) in [(account, upper), (passkey_account, both)] {
+        assert!(matches!(
+            check(&address, Holder::Account, &bent, "web"),
+            Err(SignedError::Malformed(_))
+        ));
+    }
+}
