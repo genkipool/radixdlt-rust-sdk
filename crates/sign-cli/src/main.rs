@@ -266,8 +266,8 @@ fn unpair(name: &str) -> Result<(), String> {
                 "{}",
                 tr!(
                     lang,
-                    "If you have the phone, open its Radix Wallet. Telling it takes 20 seconds at most.",
-                    "Si tienes el móvil, abre su Radix Wallet. Avisarle lleva 20 segundos como mucho."
+                    "The program now tells the phone that it was removed from this computer: 20 seconds at most. If you have the phone, open its Radix Wallet so that the notice arrives.",
+                    "El programa avisa ahora al móvil de que se ha quitado de este equipo: 20 segundos como mucho. Si tienes el móvil, abre su Radix Wallet para que llegue el aviso."
                 )
             );
         })
