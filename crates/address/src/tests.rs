@@ -19,6 +19,18 @@ fn an_identity_is_not_the_account_of_the_same_key() {
     assert_ne!(identity, virtual_account_address(PUBKEY, 2).expect("derivation"));
 }
 
+/// The fields of `Network` are public, so its suffix can be any text.
+#[test]
+fn a_network_whose_suffix_no_address_can_have_is_an_error() {
+    let network = Network {
+        hrp_suffix: "with a space",
+        ..Network::MAINNET
+    };
+    let address = virtual_account_address(PUBKEY, 1).expect("derivation");
+    let address = Address::decode(&address, &Network::MAINNET).expect("a valid address");
+    assert!(matches!(address.encode(&network), Err(AddressError::Encode(_))));
+}
+
 #[test]
 fn unknown_network_errors() {
     assert_eq!(

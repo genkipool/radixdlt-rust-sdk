@@ -1,7 +1,9 @@
+//! Answering wallet requests.
+//!
 //! High-level Radix Connect flows over the iroh transport, using the **shared
 //! wallet-interaction schema** ([`radixdlt_connect_types`]) — the exact same JSON
 //! the WebRTC transport uses. Both ends are pure Rust (SDK-to-SDK): the "wallet"
-//! side is a [`Wallet`](crate::protocol::Wallet) that holds a key and answers interactions; the "dApp" side
+//! side is a [`Wallet`] that holds a key and answers interactions; the "dApp" side
 //! sends requests over an [`IrohChannel`] and parses responses.
 //!
 //! Supported interactions: account proof (ROLA), transaction (sign + submit) and
@@ -9,12 +11,12 @@
 //!
 //! # Nothing is signed without approval
 //!
-//! A [`Wallet`](crate::protocol::Wallet) holds a private key and anyone who can open a channel to it can send it
-//! requests. It therefore signs nothing on its own: every request goes to an [`Approver`](crate::protocol::Approver) — the
+//! A [`Wallet`] holds a private key and anyone who can open a channel to it can send it
+//! requests. It therefore signs nothing on its own: every request goes to an [`Approver`] — the
 //! person at the keyboard, a policy, an allowlist of dApps — which sees who asks (the peer's
 //! authenticated `EndpointId`, and what the request claims about its dApp and origin) and exactly
-//! what is asked. Every [`Approver`](crate::protocol::Approver) method says no unless implemented, so an approver written
-//! for logins can never approve a transaction by omission; [`DenyAll`](crate::protocol::DenyAll) refuses everything.
+//! what is asked. Every [`Approver`] method says no unless implemented, so an approver written
+//! for logins can never approve a transaction by omission; [`DenyAll`] refuses everything.
 //! Requests for another network, or malformed ones, are refused before the approver is asked.
 //!
 //! A refusal reaches the dApp as `rejectedByUser`, the code the Radix Wallet uses.

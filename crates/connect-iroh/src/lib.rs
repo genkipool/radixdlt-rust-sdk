@@ -50,8 +50,9 @@ pub use channel::{
 pub use iroh::{EndpointAddr, EndpointId};
 pub use mobile::{MobileError, MobileWalletConnector};
 
-/// Answering wallet requests. Behind the `wallet` feature because it needs the Scrypto
-/// engine, whose exact `regex` pin cannot coexist with the mobile wallet's webrtc stack.
+// Behind the `wallet` feature because it needs the Scrypto engine, whose exact `regex` pin cannot
+// coexist with the mobile wallet's webrtc stack. Its documentation is all in its own file: with a part
+// here, its links would be looked up from here too.
 #[cfg(feature = "wallet")]
 pub mod protocol;
 

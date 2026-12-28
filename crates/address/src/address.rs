@@ -98,8 +98,8 @@ impl Address {
     /// The address as text on `network` (lowercase bech32m).
     ///
     /// # Errors
-    /// [`AddressError::Encode`] only if the bech32 library refuses the input, which a valid
-    /// human-readable part and 30 bytes never cause.
+    /// [`AddressError::Encode`] only if `network` was made by hand with a suffix that no address can
+    /// have: the networks of this crate never cause it.
     pub fn encode(&self, network: &Network) -> Result<String, AddressError> {
         let hrp = Hrp::parse(&network.hrp(self.kind().hrp_prefix()))
             .map_err(|e| AddressError::Encode(e.to_string()))?;
