@@ -168,7 +168,7 @@ pub enum Reassembled {
 /// One message at a time lost a message whenever another one's packages arrived before it
 /// was complete (two sends at once on the other side): the newer `metaData` replaced it,
 /// and its chunks were ignored. Each message now has its own reassembler; an incomplete
-/// one is dropped, and the peer told, only to make room past [`MAX_IN_FLIGHT`].
+/// one is dropped, and the peer told, only to make room past `MAX_IN_FLIGHT`.
 #[derive(Default)]
 pub struct Reassembly {
     in_flight: std::collections::VecDeque<Reassembler>,

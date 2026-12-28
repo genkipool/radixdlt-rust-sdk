@@ -554,8 +554,8 @@ impl Connector {
     }
 
     /// [`exchange`](Self::exchange), sending only if `chosen()` says so once the channel to the
-    /// wallet is open: `None` when it said no, and nothing was sent. What [`exchange_first`]
-    /// (Self::exchange_first) is built on, for a caller racing this link against others of its own.
+    /// wallet is open: `None` when it said no, and nothing was sent. What
+    /// [`exchange_first`](Self::exchange_first) is built on, for a caller racing this link against others of its own.
     ///
     /// # Errors
     /// As [`exchange`](Self::exchange).
